@@ -3,11 +3,14 @@ use std::rc::Rc;
 
 use gtk4::accessible::{AccessibleExtManual, Property, State};
 use gtk4::prelude::*;
-use gtk4::{AccessibleRole, Align, Box as GtkBox, Button, FlowBox, FlowBoxChild, Grid};
+use gtk4::{
+    AccessibleRole, Align, Box as GtkBox, Button, FlowBox, FlowBoxChild, Grid, Orientation,
+};
 use luwe_sdk_controls::{
     ActionId, Availability as SdkAvailability, BusinessStatus, ControlId, ControlModel, Direction,
     Field, SelectionList, SelectionOption, Switch,
 };
+use luwe_shell_core::contrast;
 use luwe_shell_core::desktop::DesktopMenuAction;
 use luwe_shell_core::format;
 use luwe_shell_core::ids::{AppId, AudioDeviceId, OutputId};
@@ -20,9 +23,11 @@ use luwe_shell_core::schedule;
 use luwe_shell_core::shell::{FocusSource, LauncherPane, Overlay as ShellOverlay};
 use luwe_shell_core::window_switch::WindowEntry;
 
+use crate::icons::{self, Icon};
 use crate::ui::controls::{self, SdkBinding, SdkKind};
 use crate::ui::widgets::*;
 use crate::ui::AppState;
+use crate::wallpaper;
 
 pub fn build(
     app: &AppState,
@@ -84,11 +89,11 @@ pub fn build(
 
 fn launcher_columns_for_compact(app: &AppState) -> usize {
     if app.config.width <= 520 {
-        1
-    } else if app.config.width <= 760 {
         2
-    } else {
+    } else if app.config.width <= 760 {
         4
+    } else {
+        6
     }
 }
 
@@ -117,31 +122,79 @@ fn search_entry(
     entry
 }
 
+fn section_heading(icon: Icon, text: &str, palette: &contrast::ThemePalette) -> GtkBox {
+    let row = horizontal(8);
+    row.append(&icons::icon_widget(icon, 20, palette.text));
+    row.append(&section_title(text));
+    row
+}
+
+fn quick_tile(icon: Icon, text: &str, active: bool, palette: &contrast::ThemePalette) -> GtkBox {
+    let tile = vertical(2);
+    tile.set_hexpand(true);
+    tile.add_css_class("quick-tile");
+    if active {
+        tile.add_css_class("quick-tile-active");
+    }
+    let icon_color = if active {
+        palette.accent_text
+    } else {
+        palette.text
+    };
+    tile.append(&icons::icon_widget(icon, 22, icon_color));
+    let text_label = label(text, &["quick-tile-label"], true);
+    text_label.set_halign(Align::Center);
+    text_label.set_xalign(0.5);
+    text_label.set_justify(gtk4::Justification::Center);
+    text_label.set_max_width_chars(12);
+    tile.append(&text_label);
+    tile
+}
+
 fn app_grid(
     app: &AppState,
     state: &Rc<RefCell<AppState>>,
     apps: &[&AppEntry],
     columns: usize,
 ) -> Grid {
+    let palette = contrast::palette(app.theme);
     let grid = Grid::new();
     grid.set_column_spacing(8);
-    grid.set_row_spacing(8);
-    grid.set_column_homogeneous(true);
-    grid.set_halign(Align::Fill);
+    grid.set_row_spacing(10);
+    grid.set_column_homogeneous(false);
+    grid.set_halign(Align::Start);
     let pinned_ids = app.controller.effective_pinned();
     for (index, entry) in apps.iter().enumerate() {
         let col = (index % columns) as i32;
         let row = (index / columns) as i32;
-        let cell = elevated(4);
-        cell.set_hexpand(true);
+        let cell = vertical(4);
+        cell.set_halign(Align::Fill);
+        cell.set_width_request(90);
         let availability = launcher::launch_availability(entry);
         let reason = availability.as_ref().err().cloned();
         let launch_id = entry.app_id.clone();
         let name = entry.name.clone();
-        let launch = button(
+        let launch = Button::new();
+        let content = vertical(4);
+        content.set_halign(Align::Center);
+        content.append(&crate::ui::app_icon_widget(
+            app,
+            entry.app_id.as_str(),
+            &entry.name,
+            40,
+            palette.text,
+        ));
+        let name_label = label(&name, &["app-label"], true);
+        name_label.set_halign(Align::Center);
+        name_label.set_xalign(0.5);
+        name_label.set_justify(gtk4::Justification::Center);
+        name_label.set_max_width_chars(12);
+        content.append(&name_label);
+        launch.set_child(Some(&content));
+        wire_button(
             state,
+            &launch,
             &name,
-            &format!("启动 {name}"),
             reason.as_deref().unwrap_or("启动此应用"),
             &format!("launcher-app:{}", entry.app_id),
             &["app-card"],
@@ -174,13 +227,14 @@ fn app_grid(
         let pinned = pinned_ids.contains(&entry.app_id);
         let pin_text = if pinned { "取消固定" } else { "固定" };
         let pin_id = entry.app_id.clone();
-        let pin = button(
+        let pin = Button::with_label(pin_text);
+        wire_button(
             state,
-            pin_text,
+            &pin,
             &format!("{pin_text} {name}"),
             "固定是独立操作，不启动应用",
             &format!("launcher-pin:{}", entry.app_id),
-            &["plain-button"],
+            &["pin-button"],
             true,
             None,
             move |app| {
@@ -188,11 +242,57 @@ fn app_grid(
                 app.controller.toggle_pin(&pin_id);
             },
         );
-        pin.set_halign(Align::End);
+        pin.set_halign(Align::Center);
         cell.append(&pin);
         grid.attach(&cell, col, row, 1, 1);
     }
     grid
+}
+
+fn recent_list(app: &AppState, state: &Rc<RefCell<AppState>>, apps: &[&AppEntry]) -> GtkBox {
+    let palette = contrast::palette(app.theme);
+    let list = vertical(2);
+    for entry in apps {
+        let availability = launcher::launch_availability(entry);
+        let reason = availability.as_ref().err().cloned();
+        let launch_id = entry.app_id.clone();
+        let name = entry.name.clone();
+        let row = horizontal(12);
+        row.set_margin_start(2);
+        row.set_margin_end(2);
+        row.append(&crate::ui::app_icon_widget(
+            app,
+            entry.app_id.as_str(),
+            &entry.name,
+            32,
+            palette.text,
+        ));
+        let text = vertical(0);
+        text.append(&label(&name, &["recent-name"], false));
+        text.append(&label("本登录", &["recent-meta"], false));
+        row.append(&text);
+        let widget = Button::new();
+        widget.set_child(Some(&row));
+        widget.set_halign(Align::Fill);
+        wire_button(
+            state,
+            &widget,
+            &format!("打开 {name}"),
+            reason.as_deref().unwrap_or("启动此应用"),
+            &format!("launcher-recent:{}", entry.app_id),
+            &["recent-row"],
+            availability.is_ok(),
+            reason.as_deref(),
+            move |app| {
+                app.local_error = None;
+                if let Err(error) = app.controller.launch_app(&launch_id) {
+                    app.local_error = Some(error);
+                }
+            },
+        );
+        list.append(&widget);
+    }
+    list
 }
 
 fn build_launcher(
@@ -285,7 +385,38 @@ fn build_launcher_home(
             })
         })
         .collect();
-    root.append(&section_title("已固定"));
+    let pinned_header = horizontal(8);
+    pinned_header.append(&section_title("已固定"));
+    pinned_header.append(&spacer());
+    pinned_header.append(&button(
+        state,
+        "全部应用",
+        "打开全部应用",
+        "打开全部应用网格",
+        "launcher-all-apps",
+        &["nav-button"],
+        true,
+        None,
+        |app| {
+            app.controller.set_launcher_pane(LauncherPane::AllApps);
+            app.controller.set_launcher_query("");
+        },
+    ));
+    pinned_header.append(&button(
+        state,
+        "切换窗口",
+        "打开本席窗口选择器",
+        "打开本席窗口选择器",
+        "launcher-window-picker",
+        &["nav-button"],
+        true,
+        None,
+        |app| {
+            app.local_error = None;
+            app.controller.open_window_picker_from_launcher();
+        },
+    ));
+    root.append(&pinned_header);
     if pinned.is_empty() {
         root.append(&secondary("固定区为空，可从全部应用固定。"));
     } else {
@@ -303,7 +434,7 @@ fn build_launcher_home(
             "清除最近打开记录",
             "清除本登录的最近应用记录",
             "launcher-clear-recent",
-            &["plain-button"],
+            &["pin-button"],
             true,
             None,
             |app| {
@@ -311,29 +442,15 @@ fn build_launcher_home(
             },
         ));
         root.append(&header);
-        root.append(&app_grid(app, state, &recent, columns));
+        root.append(&recent_list(app, state, &recent));
     }
 
+    root.append(&separator());
     let nav = FlowBox::new();
     nav.set_selection_mode(gtk4::SelectionMode::None);
     nav.set_column_spacing(6);
     nav.set_row_spacing(6);
     nav.set_max_children_per_line(8);
-    nav.insert(
-        &flow_button(
-            state,
-            "全部应用",
-            "打开全部应用",
-            "launcher-all-apps",
-            &["nav-button"],
-            false,
-            |app| {
-                app.controller.set_launcher_pane(LauncherPane::AllApps);
-                app.controller.set_launcher_query("");
-            },
-        ),
-        -1,
-    );
     nav.insert(
         &flow_button(
             state,
@@ -367,21 +484,6 @@ fn build_launcher_home(
     nav.insert(
         &flow_button(
             state,
-            "切换窗口",
-            "打开本席窗口选择器",
-            "launcher-window-picker",
-            &["nav-button"],
-            false,
-            |app| {
-                app.local_error = None;
-                app.controller.open_window_picker_from_launcher();
-            },
-        ),
-        -1,
-    );
-    nav.insert(
-        &flow_button(
-            state,
             "会话菜单",
             "打开锁屏与退出登录菜单",
             "launcher-session",
@@ -394,7 +496,10 @@ fn build_launcher_home(
         ),
         -1,
     );
-    root.append(&nav);
+    let nav_row = horizontal(8);
+    nav_row.append(&spacer());
+    nav_row.append(&nav);
+    root.append(&nav_row);
 }
 
 fn flow_button<F>(
@@ -720,6 +825,7 @@ fn window_entries_list(
     state: &Rc<RefCell<AppState>>,
     entries: &[WindowEntry],
 ) -> GtkBox {
+    let palette = contrast::palette(app.theme);
     let root = vertical(6);
     if let Some(notice) = app.controller.window_selection().notice() {
         root.append(&message(notice, "warning"));
@@ -741,6 +847,13 @@ fn window_entries_list(
     for entry in entries {
         let content = vertical(2);
         let header = horizontal(6);
+        header.append(&crate::ui::app_icon_widget(
+            app,
+            entry.app_id.as_str(),
+            &entry.app_name,
+            20,
+            palette.text,
+        ));
         header.append(&section_title(&entry.title));
         if entry.focused {
             header.append(&label("当前", &["badge"], false));
@@ -854,6 +967,14 @@ fn build_task_overflow(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox 
     for group in overflow {
         let content = vertical(2);
         let header = horizontal(6);
+        let palette = contrast::palette(app.theme);
+        header.append(&crate::ui::app_icon_widget(
+            app,
+            group.app_id.as_str(),
+            &group.app_name,
+            20,
+            palette.text,
+        ));
         header.append(&section_title(&group.app_name));
         if group.active {
             header.append(&label("当前", &["badge"], false));
@@ -919,7 +1040,7 @@ fn build_task_overflow(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox 
 }
 
 fn build_workspaces(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
-    let root = vertical(6);
+    let root = vertical(8);
     if let Some(notice) = app.controller.workspace_selection().notice() {
         root.append(&message(notice, "warning"));
     }
@@ -933,33 +1054,62 @@ fn build_workspaces(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
     }
     let selected = app.controller.workspace_selection().selected().cloned();
     let awaiting = app.controller.workspace_selection().awaiting().cloned();
+    let flow = FlowBox::new();
+    flow.set_selection_mode(gtk4::SelectionMode::None);
+    flow.set_column_spacing(16);
+    flow.set_row_spacing(12);
+    flow.set_max_children_per_line(if app.config.width < 760 { 1 } else { 2 });
+    flow.set_halign(Align::Start);
     for entry in &entries {
-        let content = vertical(2);
+        let content = vertical(6);
+        content.set_halign(Align::Fill);
+        let thumb_width = if app.config.width < 760 { 180 } else { 232 };
+        content.append(&wallpaper::thumbnail_widget(
+            app.theme,
+            thumb_width,
+            144,
+            5.0,
+        ));
         let header = horizontal(6);
-        header.append(&section_title(&entry.name));
-        header.append(&label(&entry.short_marker, &["secondary"], false));
+        let name_label = label(&entry.name, &["workspace-name"], false);
+        name_label.set_hexpand(true);
+        name_label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        header.append(&name_label);
         if entry.active {
-            header.append(&label("当前", &["badge"], false));
+            header.append(&label("当前", &["workspace-state"], false));
         }
         if selected.as_ref() == Some(&entry.workspace_id) {
-            header.append(&label("预选", &["badge"], false));
+            header.append(&label("预选", &["workspace-state"], false));
         }
         if awaiting.as_ref() == Some(&entry.workspace_id) {
-            header.append(&label("等待切换", &["badge"], false));
+            header.append(&label("等待切换", &["workspace-state"], false));
         }
         content.append(&header);
-        let mut details = format!("作用域：{}", entry.scope_label);
+        let details = horizontal(6);
         if let Some(count) = entry.window_count {
-            details.push_str(&format!(" · {count} 个窗口"));
+            details.append(&label(
+                &format!("{count} 个窗口"),
+                &["workspace-count"],
+                false,
+            ));
         }
-        content.append(&secondary(&details));
+        details.append(&spacer());
+        details.append(&label(&entry.scope_label, &["secondary"], false));
+        content.append(&details);
         if let Some(reason) = entry.eligibility.reason() {
-            content.append(&secondary(&format!("只读：{reason}")));
+            content.append(&label(&format!("只读：{reason}"), &["secondary"], true));
+        }
+        if entry.active {
+            let bar = GtkBox::new(Orientation::Horizontal, 0);
+            bar.add_css_class("workspace-bar");
+            bar.set_halign(Align::Center);
+            content.append(&bar);
         }
         let target_id = entry.workspace_id.clone();
         let description = format!(
-            "{}，作用域{}，{}{}",
+            "{}，标记{}，作用域{}，{}{}",
             entry.name,
+            entry.short_marker,
             entry.scope_label,
             if entry.active {
                 "当前工作区"
@@ -971,13 +1121,23 @@ fn build_workspaces(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
                 .map(|count| format!("，{count} 个窗口"))
                 .unwrap_or_default()
         );
-        let row = list_row_button(
+        let widget = Button::new();
+        widget.set_child(Some(&content));
+        widget.set_width_request(256);
+        widget.set_halign(Align::Fill);
+        let mut css = vec!["workspace-card"];
+        let is_selected = selected.as_ref() == Some(&entry.workspace_id);
+        if is_selected {
+            css.push("workspace-card-selected");
+        }
+        wire_button(
             state,
-            &content,
+            &widget,
             &description,
             &description,
             &format!("workspace:{}", entry.workspace_id),
-            selected.as_ref() == Some(&entry.workspace_id),
+            &css,
+            entry.eligibility.reason().is_none(),
             entry.eligibility.reason(),
             move |app| {
                 app.local_error = None;
@@ -998,8 +1158,15 @@ fn build_workspaces(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
                 }
             },
         );
-        root.append(&row);
+        if is_selected {
+            widget.update_state(&[State::Selected(Some(true))]);
+        }
+        let child = FlowBoxChild::new();
+        child.set_child(Some(&widget));
+        child.set_focusable(false);
+        flow.insert(&child, -1);
     }
+    root.append(&flow);
     root.append(&secondary(
         "当前区标记与窗口计数来自同一连贯视图；未知计数省略，不显示为零。",
     ));
@@ -1057,10 +1224,18 @@ fn dnd_section(
     _state: &Rc<RefCell<AppState>>,
     sdk: &mut Vec<SdkBinding>,
 ) -> GtkBox {
+    let palette = contrast::palette(app.theme);
     let section = elevated(6);
     let status = app.controller.dnd_status();
-    section.append(&section_title("勿扰"));
-    section.append(&body(&format!("当前状态：{}", status.reason.label())));
+    let heading = horizontal(8);
+    heading.append(&icons::icon_widget(Icon::Moon, 20, palette.text));
+    heading.append(&section_title("勿扰"));
+    section.append(&heading);
+    section.append(&label(
+        &format!("当前状态：{}", status.reason.label()),
+        &["row-meta"],
+        true,
+    ));
     let snapshot = app.controller.snapshot();
     if let Some(snapshot) = snapshot {
         if let Some(instance) = status.active_instance {
@@ -1097,7 +1272,7 @@ fn dnd_section(
         Some(reason) => SdkAvailability::Disabled { reason },
         None => SdkAvailability::Enabled,
     };
-    let model = ControlModel::Switch(Switch {
+    let model = Switch {
         control_id: ControlId::new("dnd-manual"),
         action_id: ActionId::new("dnd-manual"),
         label: "手动勿扰".into(),
@@ -1106,13 +1281,14 @@ fn dnd_section(
         status: BusinessStatus::Idle,
         helper_text: Some("手动开关与计划分开；关闭手动不会取消计划。".into()),
         direction: Direction::Ltr,
-    });
-    if let Some(widget) = controls::bind(
+    };
+    if let Some(widget) = controls::bind_switch(
         sdk,
         SdkKind::DndManual,
         model,
         controls::sdk_theme(app.theme),
         app.config.reduced_motion,
+        controls::switch_state_labels(app.controller.formatting()),
     ) {
         section.append(&widget);
     }
@@ -1127,6 +1303,7 @@ fn build_notifications(
     state: &Rc<RefCell<AppState>>,
     sdk: &mut Vec<SdkBinding>,
 ) -> GtkBox {
+    let palette = contrast::palette(app.theme);
     let root = vertical(8);
     root.append(&dnd_section(app, state, sdk));
     if let Some(notice) = app.controller.notification_notice() {
@@ -1139,7 +1316,7 @@ fn build_notifications(
         "打开通知与隐私",
         "打开每应用横幅开关与勿扰计划",
         "notifications-privacy",
-        &["plain-button"],
+        &["pin-button"],
         true,
         None,
         |app| {
@@ -1149,6 +1326,7 @@ fn build_notifications(
             }
         },
     ));
+    actions.append(&spacer());
     if app.controller.unread_count() > 0 {
         actions.append(&button(
             state,
@@ -1156,7 +1334,7 @@ fn build_notifications(
             "全部标为已读",
             "标为已读不会关闭通知",
             "notifications-read-all",
-            &["plain-button"],
+            &["pin-button"],
             true,
             None,
             |app| {
@@ -1171,7 +1349,7 @@ fn build_notifications(
             "清除全部通知",
             "清除当前登录的全部通知记录",
             "notifications-clear-all",
-            &["plain-button"],
+            &["pin-button"],
             true,
             None,
             |app| {
@@ -1191,28 +1369,54 @@ fn build_notifications(
     }
     let formatting = app.controller.formatting();
     for record in history {
-        let card = elevated(4);
+        let card = vertical(6);
+        card.add_css_class("list-row");
+        if !record.read {
+            card.add_css_class("notification-unread");
+        }
         card.set_accessible_role(AccessibleRole::Group);
         card.update_property(&[
             Property::Label(&format!("通知：{}，{}", record.app_name, record.summary)),
             Property::Description(&record.body),
         ]);
+        let top = horizontal(10);
+        if !record.read {
+            let bar = GtkBox::new(Orientation::Vertical, 0);
+            bar.add_css_class("unread-bar");
+            bar.set_valign(Align::Center);
+            top.append(&bar);
+        }
+        top.append(&crate::ui::app_icon_widget(
+            app,
+            &record.sender.desktop_id,
+            &record.app_name,
+            20,
+            palette.text,
+        ));
+        let text = vertical(2);
+        text.set_hexpand(true);
         let header = horizontal(6);
-        header.append(&section_title(&record.app_name));
+        header.append(&label(
+            &format!("{} · {}", record.app_name, record.summary),
+            &["row-title"],
+            true,
+        ));
         header.append(&spacer());
         let time_text = formatting
             .map(|formatting| format::format_clock(record.updated_at, formatting).time)
             .unwrap_or_else(|| record.updated_at.format("%H:%M").to_string());
-        header.append(&secondary(&time_text));
-        if record.read {
-            header.append(&label("已读", &["read-marker"], false));
-        } else {
-            header.append(&label("未读", &["accent"], false));
+        header.append(&label(&time_text, &["secondary"], false));
+        if !record.read {
+            header.append(&label("未读", &["overlay-unread"], false));
         }
-        card.append(&header);
-        card.append(&body(&record.summary));
-        card.append(&body(&record.body));
+        text.append(&header);
+        if record.body != record.summary {
+            text.append(&label(&record.body, &["secondary"], true));
+        }
+        top.append(&text);
+        card.append(&top);
         let row = horizontal(6);
+        row.set_halign(Align::End);
         for action in record.valid_actions() {
             let id = record.id;
             let key = action.key.clone();
@@ -1222,7 +1426,7 @@ fn build_notifications(
                 &format!("{}：{}", record.app_name, action.label),
                 "将动作回传给原通知发送方",
                 &format!("notification-action:{id}:{key}"),
-                &["plain-button"],
+                &["pin-button"],
                 true,
                 None,
                 move |app| {
@@ -1241,7 +1445,7 @@ fn build_notifications(
                 &format!("将 {} 的通知标为已读", record.app_name),
                 "标为已读不会关闭通知",
                 &format!("notification-read:{id}"),
-                &["plain-button"],
+                &["pin-button"],
                 true,
                 None,
                 move |app| {
@@ -1256,7 +1460,7 @@ fn build_notifications(
             &format!("清除 {} 的通知", record.app_name),
             "从中心移除并关闭此通知",
             &format!("notification-clear:{id}"),
-            &["plain-button"],
+            &["pin-button"],
             true,
             None,
             move |app| {
@@ -1274,6 +1478,7 @@ fn build_notification_privacy(
     state: &Rc<RefCell<AppState>>,
     sdk: &mut Vec<SdkBinding>,
 ) -> GtkBox {
+    let palette = contrast::palette(app.theme);
     let root = vertical(8);
     root.append(&dnd_section(app, state, sdk));
     if let Some(notice) = app.controller.notification_notice() {
@@ -1309,7 +1514,7 @@ fn build_notification_privacy(
         }
     }
 
-    root.append(&section_title("每应用横幅"));
+    root.append(&section_heading(Icon::Bell, "每应用横幅", &palette));
     root.append(&secondary(
         "只控制新的普通横幅；记录、未读、临时通知与即时反馈不受影响。",
     ));
@@ -1334,7 +1539,7 @@ fn build_notification_privacy(
     for (identity, app_name) in identities {
         let enabled = !snapshot.notifications.banner_disabled.contains(&identity);
         let label = format!("{app_name} · {}", identity.desktop_id);
-        let model = ControlModel::Switch(Switch {
+        let model = Switch {
             control_id: ControlId::new(format!(
                 "banner-{}-{}",
                 identity.desktop_id, identity.instance
@@ -1353,13 +1558,14 @@ fn build_notification_privacy(
                 "已关闭普通横幅；记录与未读保持不变".into()
             }),
             direction: Direction::Ltr,
-        });
-        if let Some(widget) = controls::bind(
+        };
+        if let Some(widget) = controls::bind_switch(
             sdk,
             SdkKind::BannerSwitch(identity),
             model,
             controls::sdk_theme(app.theme),
             app.config.reduced_motion,
+            controls::switch_state_labels(app.controller.formatting()),
         ) {
             root.append(&widget);
         }
@@ -1473,8 +1679,23 @@ fn desktop_action_focus_name(action: DesktopMenuAction) -> &'static str {
     }
 }
 
+fn desktop_action_icon(action: DesktopMenuAction) -> Icon {
+    match action {
+        DesktopMenuAction::OpenFiles => Icon::Files,
+        DesktopMenuAction::NewFile => Icon::Doc,
+        DesktopMenuAction::NewFolder => Icon::Folder,
+        DesktopMenuAction::Paste => Icon::Copy,
+        DesktopMenuAction::SortName | DesktopMenuAction::SortModified => Icon::Sort,
+        DesktopMenuAction::EmptyTrash => Icon::Trash,
+        DesktopMenuAction::WallpaperSettings => Icon::Art,
+        DesktopMenuAction::DisplaySettings => Icon::Screen,
+        DesktopMenuAction::PanelSettings => Icon::Settings,
+    }
+}
+
 fn build_desktop_menu(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
-    let root = vertical(8);
+    let palette = contrast::palette(app.theme);
+    let root = vertical(2);
     if let Some(error) = app.controller.desktop_error() {
         root.append(&message(error, "error"));
     }
@@ -1482,10 +1703,6 @@ fn build_desktop_menu(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
         root.append(&message(notice, "success"));
     }
     if let Some(desktop) = app.controller.desktop_snapshot() {
-        root.append(&secondary(&format!(
-            "桌面目录：{}",
-            desktop.directory.location
-        )));
         if !desktop.directory.writable {
             let reason = desktop
                 .directory
@@ -1503,9 +1720,6 @@ fn build_desktop_menu(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
             root.append(&secondary(&format!("壁纸：{reason}")));
         }
     }
-    root.append(&secondary(
-        "排序只改变桌面目录项呈现，不移动或改名文件及系统入口；新建、粘贴与清空由文件管理器确认。",
-    ));
     let entries = app.controller.desktop_menu();
     if entries.is_empty() {
         root.append(&message("当前没有可用的桌面操作。", "info"));
@@ -1514,10 +1728,6 @@ fn build_desktop_menu(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
     for entry in entries {
         let action = entry.action;
         let reason = entry.availability.clone().err();
-        let mut text = entry.label.clone();
-        if entry.checked {
-            text.push_str(" · 当前");
-        }
         let description = match &reason {
             Some(reason) => format!("不可用：{reason}"),
             None => {
@@ -1529,20 +1739,45 @@ fn build_desktop_menu(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
             }
         };
         let focus_name = desktop_action_focus_name(action);
-        let css: &[&str] = if entry.checked {
-            &["nav-button", "nav-button-current"]
+        let mut css: Vec<&str> = vec!["menu-item"];
+        if entry.checked {
+            css.push("menu-item-current");
         } else if entry.destructive {
-            &["plain-button", "destructive-button"]
-        } else {
-            &["plain-button"]
-        };
-        let action_button = button(
+            css.push("menu-item-danger");
+        }
+        let content = horizontal(10);
+        content.set_margin_top(1);
+        content.set_margin_bottom(1);
+        content.append(&icons::icon_widget(
+            desktop_action_icon(action),
+            18,
+            if entry.destructive {
+                palette.error_text
+            } else {
+                palette.text
+            },
+        ));
+        let text_label = label(&entry.label, &["menu-item-label"], false);
+        text_label.set_hexpand(true);
+        content.append(&text_label);
+        if entry.checked {
+            content.append(&label("当前", &["overlay-unread"], false));
+        } else if matches!(
+            action,
+            DesktopMenuAction::SortName | DesktopMenuAction::SortModified
+        ) {
+            content.append(&label("›", &["secondary"], false));
+        }
+        let action_button = Button::new();
+        action_button.set_child(Some(&content));
+        action_button.set_halign(Align::Fill);
+        wire_button(
             state,
-            &text,
+            &action_button,
             &entry.label,
             &description,
             focus_name,
-            css,
+            &css,
             reason.is_none(),
             reason.as_deref(),
             move |app| {
@@ -1557,13 +1792,17 @@ fn build_desktop_menu(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
         if entry.checked {
             action_button.update_state(&[State::Selected(Some(true))]);
         }
-        action_button.set_halign(Align::Start);
         root.append(&action_button);
-        if entry.checked {
-            root.append(&secondary("当前排序：此顺序在各获准输出一致。"));
-        }
         if let Some(reason) = reason {
             root.append(&secondary(&format!("不可用：{reason}")));
+        }
+        if matches!(
+            action,
+            DesktopMenuAction::OpenFiles
+                | DesktopMenuAction::SortModified
+                | DesktopMenuAction::EmptyTrash
+        ) {
+            root.append(&separator());
         }
     }
     root
@@ -1748,17 +1987,48 @@ fn build_quick_settings(
     };
     let theme = controls::sdk_theme(app.theme);
     let reduced_motion = app.config.reduced_motion;
-    let summary = elevated(6);
-    summary.append(&section_title("设备摘要"));
-    summary.append(&body(&format!(
-        "网络：{}{}",
-        quick.network_label,
-        if quick.network_offline {
-            "（离线）"
+    let palette = contrast::palette(app.theme);
+    let summary = vertical(8);
+    let tiles = horizontal(8);
+    tiles.set_homogeneous(true);
+    tiles.append(&quick_tile(
+        Icon::Wifi,
+        &format!(
+            "{}{}",
+            quick.network_label,
+            if quick.network_offline {
+                "（离线）"
+            } else {
+                ""
+            }
+        ),
+        !quick.network_offline,
+        &palette,
+    ));
+    let dnd_manual = app.controller.dnd_status().manual;
+    tiles.append(&quick_tile(
+        Icon::Moon,
+        if dnd_manual {
+            "勿扰 · 开"
         } else {
-            ""
-        }
-    )));
+            "勿扰 · 关"
+        },
+        dnd_manual,
+        &palette,
+    ));
+    tiles.append(&quick_tile(
+        Icon::Battery,
+        &format!(
+            "电量 {}%",
+            quick
+                .battery_percent
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "未知".into())
+        ),
+        false,
+        &palette,
+    ));
+    summary.append(&tiles);
     if quick.network_offline {
         summary.append(&message("网络后端离线；其他可用控制仍可操作。", "warning"));
     }
@@ -1769,19 +2039,12 @@ fn build_quick_settings(
             .map(|value| format!("{value}%"))
             .unwrap_or_else(|| "未知".into())
     )));
-    summary.append(&secondary(&format!(
-        "电量：{}",
-        quick
-            .battery_percent
-            .map(|value| format!("{value}%"))
-            .unwrap_or_else(|| "未知".into())
-    )));
     root.append(&summary);
 
     root.append(&dnd_section(app, state, sdk));
 
     let audio = elevated(6);
-    audio.append(&section_title("音频"));
+    audio.append(&section_heading(Icon::Sound, "音频", &palette));
     let audio_state = app.controller.audio_state();
     for route in &quick.audio.routes {
         audio.append(&body(&format!(
@@ -1855,7 +2118,7 @@ fn build_quick_settings(
         if brightness.read_authorized {
             let brightness_state = app.controller.brightness_state();
             let section = elevated(6);
-            section.append(&section_title("亮度"));
+            section.append(&section_heading(Icon::Screen, "亮度", &palette));
             section.append(&body(&format!(
                 "{} · {}",
                 brightness.output_name, brightness.scope_label
@@ -1937,7 +2200,7 @@ fn build_quick_settings(
         if !players.is_empty() {
             let media_state = app.controller.media_state();
             let section = elevated(6);
-            section.append(&section_title("媒体"));
+            section.append(&section_heading(Icon::Art, "媒体", &palette));
             if let Some(reason) = capability_reason {
                 section.append(&message(reason, "warning"));
             }
@@ -2057,7 +2320,7 @@ fn build_quick_settings(
     let capture = &quick.capture;
     let capture_state = app.controller.capture_state();
     let capture_section = elevated(6);
-    capture_section.append(&section_title("截图与录屏"));
+    capture_section.append(&section_heading(Icon::Camera, "截图与录屏", &palette));
     capture_section.append(&body(&format!(
         "截图：{}",
         quick::screenshot_status(capture)
@@ -2211,7 +2474,7 @@ fn build_quick_settings(
 
     if !quick.sharing.is_empty() {
         let sharing = elevated(6);
-        sharing.append(&section_title("共享状态"));
+        sharing.append(&section_heading(Icon::ShareWatch, "共享状态", &palette));
         if let Some(summary) = app.controller.sharing_summary() {
             sharing.append(&body(&summary.description()));
         }
@@ -2250,6 +2513,7 @@ fn build_audio_devices(
     state: &Rc<RefCell<AppState>>,
     sdk: &mut Vec<SdkBinding>,
 ) -> GtkBox {
+    let palette = contrast::palette(app.theme);
     let root = vertical(8);
     let Some(quick) = app.controller.quick_snapshot() else {
         root.append(&message("正在读取音频路由。", "info"));
@@ -2271,7 +2535,11 @@ fn build_audio_devices(
         let candidate = route_state.and_then(|state| state.candidate.clone());
         let pending = route_state.and_then(|state| state.pending.clone());
         let section = elevated(6);
-        section.append(&section_title(&quick::audio_route_label(route)));
+        section.append(&section_heading(
+            Icon::Sound,
+            &quick::audio_route_label(route),
+            &palette,
+        ));
         section.append(&body(&quick::audio_current_label(route)));
         if let Some(last) = quick::audio_last_observed_label(route) {
             section.append(&secondary(&last));
@@ -2459,6 +2727,7 @@ fn build_audio_devices(
 }
 
 fn build_sharing_details(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
+    let palette = contrast::palette(app.theme);
     let root = vertical(8);
     let Some(quick) = app.controller.quick_snapshot() else {
         root.append(&message("正在读取共享状态。", "info"));
@@ -2480,28 +2749,34 @@ fn build_sharing_details(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBo
     }
     let pending_id = sharing_state.pending.as_ref().map(|(id, _, _)| id.clone());
     for row in &quick.sharing {
-        let card = elevated(4);
-        let header = horizontal(6);
-        header.append(&section_title(&row.source_name));
-        header.append(&spacer());
-        header.append(&label(
-            quick::sharing_mode_label(row.mode),
-            &["badge"],
-            false,
+        let card = horizontal(10);
+        card.add_css_class("list-row");
+        card.set_hexpand(true);
+        let is_pending = pending_id.as_ref() == Some(&row.id);
+        card.append(&icons::icon_widget(
+            if is_pending {
+                Icon::SharePending
+            } else {
+                Icon::ShareWatch
+            },
+            20,
+            palette.text,
         ));
-        card.append(&header);
-        card.append(&secondary(&format!(
-            "{} · {}",
+        let text = vertical(2);
+        text.set_hexpand(true);
+        text.append(&label(&row.source_name, &["row-title"], false));
+        text.append(&secondary(&format!(
+            "{} · {} · {}",
             quick::sharing_kind_label(row.kind),
+            quick::sharing_mode_label(row.mode),
             if row.controllable {
                 "可停止"
             } else {
                 "不可停止"
             }
         )));
-        let is_pending = pending_id.as_ref() == Some(&row.id);
         if is_pending {
-            card.append(&message(
+            text.append(&message(
                 "已提交停止请求，等待实际关闭核对；尚不能显示已停止。",
                 "info",
             ));
@@ -2516,13 +2791,13 @@ fn build_sharing_details(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBo
             (None, None) => (true, None),
         };
         let row_id = row.id.clone();
-        card.append(&button(
+        let stop = button(
             state,
             &row.stop_action_label,
             &quick::sharing_stop_label(row),
             "向原授权提交停止本次共享；缺少关闭证据时保持待核对",
             &format!("sharing-stop:{}", row.id),
-            &["action-button"],
+            &["plain-button"],
             enabled,
             disabled_reason.as_deref(),
             move |app| {
@@ -2534,11 +2809,13 @@ fn build_sharing_details(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBo
                     }
                 }
             },
-        ));
-        if let Some(reason) = disabled_reason {
-            card.append(&secondary(&format!("不可用：{reason}")));
-        }
+        );
+        stop.set_valign(Align::Center);
+        card.append(&stop);
         root.append(&card);
+        if let Some(reason) = disabled_reason {
+            root.append(&secondary(&format!("不可用：{reason}")));
+        }
     }
     if !sharing_state.stopped.is_empty() {
         root.append(&message(
@@ -2572,12 +2849,59 @@ fn build_panel_settings(
     };
 
     let preview_card = elevated(6);
-    preview_card.append(&section_title("预览"));
-    preview_card.append(&body(&format!(
-        "{} · {} 逻辑像素",
-        panel_preferences_summary(&preview),
+    let palette = contrast::palette(app.theme);
+    preview_card.append(&section_heading(Icon::Screen, "预览", &palette));
+    let preview_output = Size::new(app.config.width as f64, app.config.height as f64);
+    let preview_box = Size::new(
+        (preview_output.width / 4.0).max(1.0),
+        (preview_output.height / 4.0).max(1.0),
+    );
+    let strip =
+        panel::preview_strip_rect(preview_output, preview_box, preview.edge, preview.thickness);
+    let preview_widget = wallpaper::panel_preview_widget(
+        app.theme,
+        preview_box.width as i32,
+        preview_box.height as i32,
+        strip,
+    );
+    preview_widget.set_widget_name("panel-preview");
+    let details = vertical(4);
+    details.append(&body(&format!(
+        "{} · {} · {} 逻辑像素",
+        panel_edge_label(preview.edge),
+        panel_thickness_label(preview.thickness),
         panel::thickness_px(preview.thickness) as i32
     )));
+    details.append(&secondary(if app.controller.panel_settings_dirty() {
+        "尚未应用"
+    } else {
+        "当前已生效"
+    }));
+    details.append(&secondary(&format!(
+        "{} · {}",
+        panel_scope_label(preview.scope),
+        if preview.auto_hide {
+            "自动隐藏"
+        } else {
+            "常驻"
+        }
+    )));
+    details.append(&separator());
+    details.append(&body("当前面板"));
+    details.append(&secondary(&format!(
+        "{} · {} · {} 逻辑像素",
+        panel_edge_label(active.edge),
+        panel_thickness_label(active.thickness),
+        panel::thickness_px(active.thickness) as i32
+    )));
+    let preview_body = if app.config.width <= 520 {
+        vertical(8)
+    } else {
+        horizontal(16)
+    };
+    preview_body.append(&preview_widget);
+    preview_body.append(&details);
+    preview_card.append(&preview_body);
     preview_card.append(&secondary(
         "预览不改变现有面板和窗口布局；提交后只按各输出确认结果显示已应用。",
     ));
@@ -2650,7 +2974,7 @@ fn build_panel_settings(
         options: vec![
             SelectionOption {
                 value: "thin".into(),
-                label: "细（40 逻辑像素）".into(),
+                label: "细（44 逻辑像素）".into(),
                 disabled_reason: None,
             },
             SelectionOption {
@@ -2667,7 +2991,7 @@ fn build_panel_settings(
         selected: Some(thickness_selected.into()),
         availability: SdkAvailability::Enabled,
         helper_text: Some(
-            "标准 48 逻辑像素由 C-84 固定；细与宽为当前实现的暂定几何，已在 Dev 报告记录。".into(),
+            "细 44、标准 48、宽 64 逻辑像素（C-64；标准档取自 C-84）；预览条带按输出矩形与示意框同比缩放。".into(),
         ),
         direction: Direction::Ltr,
     });
@@ -2714,7 +3038,7 @@ fn build_panel_settings(
         root.append(&widget);
     }
 
-    let auto_hide_model = ControlModel::Switch(Switch {
+    let auto_hide_model = Switch {
         control_id: ControlId::new("panel-auto-hide"),
         action_id: ActionId::new("panel-auto-hide"),
         label: "自动隐藏".into(),
@@ -2725,13 +3049,14 @@ fn build_panel_settings(
             "指针离开且面板及弹层无焦点时收起；仍可经边缘指针或桌面「显示面板」键盘唤回。".into(),
         ),
         direction: Direction::Ltr,
-    });
-    if let Some(widget) = controls::bind(
+    };
+    if let Some(widget) = controls::bind_switch(
         sdk,
         SdkKind::PanelAutoHide,
         auto_hide_model,
         theme,
         reduced_motion,
+        controls::switch_state_labels(app.controller.formatting()),
     ) {
         root.append(&widget);
     }
@@ -2877,6 +3202,7 @@ fn build_panel_settings(
 }
 
 fn build_session_menu(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
+    let palette = contrast::palette(app.theme);
     let root = vertical(8);
     root.append(&secondary(
         "会话动作由系统负责执行；Shell 只提交请求，不包含席位身份。",
@@ -2900,16 +3226,30 @@ fn build_session_menu(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
                     .unwrap_or_else(|| "系统未开放此会话动作".into()),
             )
         };
-        let row = horizontal(8);
-        row.append(&section_title(&label_text));
-        row.append(&spacer());
-        row.append(&button(
+        let row = horizontal(10);
+        row.add_css_class("list-row");
+        row.set_hexpand(true);
+        row.append(&icons::icon_widget(
+            if label_text.contains("退") {
+                Icon::Power
+            } else {
+                Icon::User
+            },
+            20,
+            palette.text,
+        ));
+        let text = vertical(1);
+        text.set_hexpand(true);
+        text.append(&label(&label_text, &["row-title"], false));
+        text.append(&secondary("由系统负责执行"));
+        row.append(&text);
+        let action_button = button(
             state,
             &label_text,
             &format!("{label_text}（会话动作）"),
             "向系统提交会话动作请求",
             &format!("session-{:?}", kind),
-            &["action-button"],
+            &["plain-button"],
             available,
             disabled_reason.as_deref(),
             move |app| {
@@ -2920,7 +3260,9 @@ fn build_session_menu(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
                     }
                 }
             },
-        ));
+        );
+        action_button.set_valign(Align::Center);
+        row.append(&action_button);
         root.append(&row);
         if let Some(reason) = disabled_reason {
             root.append(&secondary(&format!("不可用：{reason}")));
@@ -2939,40 +3281,45 @@ fn build_calendar(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
     let month = format::calendar_for_month(app.calendar_year, app.calendar_month, now, formatting);
     let (prev_year, prev_month) = format::previous_month(app.calendar_year, app.calendar_month);
     let (next_year, next_month) = format::next_month(app.calendar_year, app.calendar_month);
-    let header = horizontal(6);
-    header.append(&button(
+    let header = horizontal(8);
+    let month_title = label(&month.title, &["calendar-title"], false);
+    month_title.set_hexpand(true);
+    header.append(&month_title);
+    header.append(&label(&month.time_zone_label, &["secondary"], false));
+    let prev = Button::with_label("‹");
+    prev.set_size_request(32, 32);
+    wire_button(
         state,
-        "上一月",
+        &prev,
         "上一月",
         "查看上一个月的日历",
         "calendar-prev",
-        &["plain-button"],
+        &["pin-button"],
         true,
         None,
         move |app| {
             app.calendar_year = prev_year;
             app.calendar_month = prev_month;
         },
-    ));
-    header.append(&spacer());
-    let month_title = title(&month.title);
-    month_title.set_halign(Align::Center);
-    header.append(&month_title);
-    header.append(&spacer());
-    header.append(&button(
+    );
+    header.append(&prev);
+    let next = Button::with_label("›");
+    next.set_size_request(32, 32);
+    wire_button(
         state,
-        "下一月",
+        &next,
         "下一月",
         "查看下一个月的日历",
         "calendar-next",
-        &["plain-button"],
+        &["pin-button"],
         true,
         None,
         move |app| {
             app.calendar_year = next_year;
             app.calendar_month = next_month;
         },
-    ));
+    );
+    header.append(&next);
     root.append(&header);
     root.append(&secondary(&format!(
         "显示时区：{}（{}）",
@@ -2984,7 +3331,7 @@ fn build_calendar(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
     grid.set_column_homogeneous(true);
     grid.set_halign(Align::Fill);
     for (col, weekday) in month.weekday_labels.iter().enumerate() {
-        let heading = label(weekday, &["secondary"], false);
+        let heading = label(weekday, &["calendar-weekday"], false);
         heading.set_halign(Align::Center);
         set_a11y(&heading, weekday, "星期列标题");
         grid.attach(&heading, col as i32, 0, 1, 1);
@@ -2994,21 +3341,19 @@ fn build_calendar(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
             let row = 1 + (index / 7) as i32;
             let col = (index % 7) as i32;
             let is_today = month.today == Some(*day);
-            let text = if is_today {
-                format!("{day}\n今天")
-            } else {
-                day.to_string()
-            };
+            let text = day.to_string();
             let day_label = label(
                 &text,
                 if is_today {
-                    &["accent", "calendar-today"]
+                    &["calendar-today"]
                 } else {
-                    &[]
+                    &["calendar-day"]
                 },
                 false,
             );
             day_label.set_halign(Align::Center);
+            day_label.set_yalign(0.5);
+            day_label.set_xalign(0.5);
             day_label.set_hexpand(true);
             let accessible = if is_today {
                 format!("{}年{}月{}日，今天", month.year, month.month, day)

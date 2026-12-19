@@ -197,6 +197,7 @@ pub struct UiConfig {
     pub height: i32,
     pub theme_override: Option<ThemeMode>,
     pub reduced_motion: bool,
+    pub language: Option<String>,
     pub screenshot_dir: Option<PathBuf>,
     pub head_sha: String,
     pub caption: bool,
@@ -218,6 +219,7 @@ impl UiConfig {
         let mut height: Option<i32> = None;
         let mut theme_override = None;
         let mut reduced_motion = false;
+        let mut language = None;
         let mut screenshot_dir = None;
         let mut head_sha =
             std::env::var("LUWE_SHELL_HEAD_SHA").unwrap_or_else(|_| "unknown".into());
@@ -263,6 +265,13 @@ impl UiConfig {
                     });
                 }
                 "--reduced-motion" => reduced_motion = true,
+                "--language" => {
+                    let value = next("--language")?;
+                    if value.trim().is_empty() || value.contains('\0') {
+                        return Err("--language must be non-blank text".to_string());
+                    }
+                    language = Some(value);
+                }
                 "--screenshot-dir" => {
                     screenshot_dir = Some(PathBuf::from(next("--screenshot-dir")?));
                 }
@@ -281,6 +290,7 @@ impl UiConfig {
             height: height.unwrap_or(default_height),
             theme_override,
             reduced_motion,
+            language,
             screenshot_dir,
             head_sha,
             caption,
@@ -371,6 +381,8 @@ mod tests {
             "--theme",
             "dark",
             "--reduced-motion",
+            "--language",
+            "en-US",
             "--screenshot-dir",
             "shots",
             "--head-sha",
@@ -383,6 +395,7 @@ mod tests {
         assert_eq!((config.width, config.height), (800, 600));
         assert_eq!(config.theme_override, Some(ThemeMode::Dark));
         assert!(config.reduced_motion);
+        assert_eq!(config.language.as_deref(), Some("en-US"));
         assert_eq!(config.screenshot_dir, Some(PathBuf::from("shots")));
         assert_eq!(config.head_sha, "abc123");
         assert!(config.caption);
@@ -393,6 +406,7 @@ mod tests {
         assert_eq!((defaults.width, defaults.height), (1280, 800));
         assert!(!defaults.caption);
         assert!(!defaults.reduced_motion);
+        assert_eq!(defaults.language, None);
 
         let no_caption = UiConfig::parse_args([
             "--scenario",
@@ -415,6 +429,8 @@ mod tests {
         assert!(UiConfig::parse_args(["--scenario", "unknown"]).is_err());
         assert!(UiConfig::parse_args(["--width", "wide"]).is_err());
         assert!(UiConfig::parse_args(["--theme", "sepia"]).is_err());
+        assert!(UiConfig::parse_args(["--language", "  "]).is_err());
+        assert!(UiConfig::parse_args(["--language", "en\0US"]).is_err());
         assert!(UiConfig::parse_args(["--unknown"]).is_err());
     }
 }

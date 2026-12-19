@@ -36,7 +36,7 @@ pub struct FormattedClock {
     pub used_sdk_locale: bool,
 }
 
-fn primary_language(ctx: &FormattingContext) -> &str {
+pub fn primary_language(ctx: &FormattingContext) -> &str {
     ctx.language_preferences
         .first()
         .map(String::as_str)

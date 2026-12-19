@@ -21,7 +21,7 @@ jobs:
           pacman -Sy --noconfirm
       - name: Install baseline toolchain and GTK 4
         run: |
-          pacman -S --noconfirm --needed git rust gtk4 xorg-server-xvfb xorg-xauth pkgconf
+          pacman -S --noconfirm --needed git rust gtk4 xorg-server-xvfb xorg-xauth xdotool pkgconf
       - uses: actions/checkout@v4
       - name: Cache Cargo registry and build output
         uses: actions/cache@v4
@@ -34,7 +34,30 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test workspace under a virtual display
+        env:
+          LUWE_SHELL_CAPTURE_DIR: ci-artifacts/visual-26h2
+          LUWE_SHELL_GITHUB_EVENT_NAME: ${{ github.event_name }}
+          LUWE_SHELL_GITHUB_SHA: ${{ github.sha }}
+          LUWE_SHELL_GITHUB_REF: ${{ github.ref }}
+          LUWE_SHELL_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: xvfb-run -a env LUWE_SHELL_REQUIRE_DISPLAY=1 cargo test --workspace
+      - name: Publish strict capture provenance
+        if: always()
+        run: |
+          manifest=ci-artifacts/visual-26h2/capture-manifest.tsv
+          if test -f "$manifest"; then
+            cat "$manifest"
+            cat "$manifest" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "strict capture manifest was not produced" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload strict capture evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-26h2-provenance
+          path: ci-artifacts/visual-26h2/
+          if-no-files-found: warn
       - name: Verify the UI acceptance entry
         run: |
           cargo run -q -p luwe-shell -- --self-check

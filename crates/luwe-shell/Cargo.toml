@@ -12,7 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 chrono.workspace = true
-gtk4 = "0.10"
+gtk4 = { version = "0.10", features = ["v4_20"] }
 luwe-sdk-controls.workspace = true
 luwe-sdk-locale.workspace = true
 luwe-shell-core = { path = "../luwe-shell-core" }
