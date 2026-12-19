@@ -1,0 +1,18 @@
+[package]
+name = "luwe-shell"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "GTK 4 desktop shell interface for the LUWE desktop"
+
+[[bin]]
+name = "luwe-shell"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+gtk4 = "0.10"
+luwe-sdk-controls.workspace = true
+luwe-sdk-locale.workspace = true
+luwe-shell-core = { path = "../luwe-shell-core" }
