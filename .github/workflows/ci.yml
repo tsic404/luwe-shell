@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # GitHub-hosted runner; the job itself runs on the declared Arch baseline.
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel-20261213.0.638843
+    steps:
+      - name: Configure the declared Arch Linux Archive snapshot
+        run: |
+          printf 'Server = https://archive.archlinux.org/repos/2026/12/13/$repo/os/$arch\n' \
+            > /etc/pacman.d/mirrorlist
+          sed -i '/^\[options\]/a DisableDownloadTimeout' /etc/pacman.conf
+          pacman -Sy --noconfirm
+      - name: Install baseline toolchain and GTK 4
+        run: |
+          pacman -S --noconfirm --needed git rust gtk4 xorg-server-xvfb xorg-xauth pkgconf
+      - uses: actions/checkout@v4
+      - name: Cache Cargo registry and build output
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: luwe-shell-cargo-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test workspace under a virtual display
+        run: xvfb-run -a env LUWE_SHELL_REQUIRE_DISPLAY=1 cargo test --workspace
+      - name: Verify the UI acceptance entry
+        run: |
+          cargo run -q -p luwe-shell -- --self-check
+          test "$(cargo run -q -p luwe-shell -- --list-scenarios | wc -l)" -eq 40

@@ -1,0 +1,17 @@
+[workspace]
+members = ["crates/luwe-shell-core", "crates/luwe-shell"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+
+[workspace.dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono-tz = "0.10"
+luwe-sdk-controls = { git = "https://github.com/tsic404/luwe-sdk", rev = "94ce67102f3f38a12a32e86ea3f7796190c003b8" }
+luwe-sdk-locale = { git = "https://github.com/tsic404/luwe-sdk", rev = "94ce67102f3f38a12a32e86ea3f7796190c003b8" }
+
+[profile.dev]
+debug = 1
