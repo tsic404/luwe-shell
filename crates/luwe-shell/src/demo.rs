@@ -91,7 +91,7 @@ fn app(
 }
 
 fn default_apps() -> Vec<AppEntry> {
-    vec![
+    let mut apps = vec![
         app(
             "files",
             "文件",
@@ -178,7 +178,25 @@ fn default_apps() -> Vec<AppEntry> {
             true,
             None,
         ),
-    ]
+    ];
+    for (app_id, icon_name) in [
+        ("files", "system-file-manager"),
+        ("terminal", "utilities-terminal"),
+        ("editor", "accessories-text-editor"),
+        ("browser", "web-browser"),
+        ("settings", "preferences-system"),
+        ("music", "audio-x-generic"),
+        ("photos", "image-x-generic"),
+        ("calculator", "accessories-calculator"),
+    ] {
+        if let Some(entry) = apps
+            .iter_mut()
+            .find(|entry| entry.app_id.as_str() == app_id)
+        {
+            entry.icon_name = Some(icon_name.into());
+        }
+    }
+    apps
 }
 
 fn default_settings_subpanels() -> Vec<SettingsSubpanel> {
@@ -856,7 +874,7 @@ fn partial_panel_snapshot() -> ShellSnapshot {
             output_id: OutputId::from("a1"),
             edge: PanelEdge::Left,
             thickness: PanelThickness::Thin,
-            thickness_px: 40.0,
+            thickness_px: 44.0,
             confirmed: true,
             rejection_reason: None,
             placeholder_confirmed: true,
@@ -866,7 +884,7 @@ fn partial_panel_snapshot() -> ShellSnapshot {
             output_id: OutputId::from("a2"),
             edge: PanelEdge::Left,
             thickness: PanelThickness::Thin,
-            thickness_px: 40.0,
+            thickness_px: 44.0,
             confirmed: false,
             rejection_reason: Some("合成器拒绝外接屏的面板呈现".into()),
             placeholder_confirmed: false,
@@ -997,9 +1015,7 @@ pub fn configure(controller: &mut ShellController, scenario: Scenario) -> (Theme
         Scenario::ReducedTransparency => {
             snapshot.display.reduce_transparency = true;
         }
-        Scenario::ReducedMotion => {
-            snapshot.display.reduce_transparency = true;
-        }
+        Scenario::ReducedMotion => {}
         Scenario::NotificationsDnd => {
             snapshot.now = Utc.with_ymd_and_hms(2026, 12, 18, 15, 0, 0).unwrap();
         }
@@ -1286,8 +1302,13 @@ mod tests {
             match scenario {
                 Scenario::Dark => assert_eq!(theme, ThemeMode::Dark),
                 Scenario::HighContrast => assert_eq!(theme, ThemeMode::HighContrast),
-                Scenario::ReducedTransparency | Scenario::ReducedMotion => {
+                Scenario::ReducedTransparency => {
                     assert!(controller
+                        .display()
+                        .is_some_and(|display| display.reduce_transparency));
+                }
+                Scenario::ReducedMotion => {
+                    assert!(!controller
                         .display()
                         .is_some_and(|display| display.reduce_transparency));
                 }

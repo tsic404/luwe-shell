@@ -6,7 +6,9 @@
 
 pub mod config;
 pub mod demo;
+pub mod icons;
 pub mod theme;
 pub mod ui;
+pub mod wallpaper;
 
 pub use ui::run;

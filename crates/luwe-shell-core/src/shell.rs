@@ -494,6 +494,16 @@ impl ShellController {
     /// is still valid (C-79). A vanished sharing source moves focus to quick
     /// settings without opening an overlay (C-84).
     pub fn close_overlay(&mut self) -> FocusRequest {
+        if matches!(self.overlay, Some(Overlay::PanelSettings)) {
+            self.panel_preview = self.active_panel_preferences();
+            self.panel_apply_results.clear();
+            self.panel_apply_message = None;
+            self.panel_apply_error = None;
+            self.panel_base_prefs = self
+                .snapshot
+                .as_ref()
+                .map(|snapshot| snapshot.panel_preferences.clone());
+        }
         let source = self.overlay_source.take();
         self.overlay = None;
         self.window_selection.reset();
@@ -2979,7 +2989,7 @@ mod tests {
                 output_id: OutputId::from("a1"),
                 edge: PanelEdge::Left,
                 thickness: PanelThickness::Thin,
-                thickness_px: 40.0,
+                thickness_px: 44.0,
                 confirmed: true,
                 rejection_reason: None,
                 placeholder_confirmed: true,
@@ -2989,7 +2999,7 @@ mod tests {
                 output_id: OutputId::from("a2"),
                 edge: PanelEdge::Left,
                 thickness: PanelThickness::Thin,
-                thickness_px: 40.0,
+                thickness_px: 44.0,
                 confirmed: false,
                 rejection_reason: Some("合成器拒绝该输出的面板呈现".into()),
                 placeholder_confirmed: false,

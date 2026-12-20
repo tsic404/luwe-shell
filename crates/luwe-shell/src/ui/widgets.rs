@@ -13,6 +13,11 @@ use crate::ui::AppState;
 pub fn label(text: &str, css: &[&str], wrap: bool) -> Label {
     let widget = Label::new(Some(text));
     widget.set_wrap(wrap);
+    if wrap {
+        // CJK runs have no spaces, so locale-dependent word wrapping would let
+        // font fallback change an overlay card's minimum width.
+        widget.set_wrap_mode(gtk4::pango::WrapMode::WordChar);
+    }
     widget.set_xalign(0.0);
     widget.set_halign(Align::Start);
     for class in css {
@@ -39,6 +44,17 @@ pub fn secondary(text: &str) -> Label {
 
 pub fn message(text: &str, css: &str) -> Label {
     label(text, &[css], true)
+}
+
+pub fn badge(text: &str) -> Label {
+    let widget = Label::new(Some(text));
+    widget.add_css_class("badge");
+    widget.set_xalign(0.5);
+    widget.set_yalign(0.5);
+    widget.set_halign(Align::Center);
+    widget.set_valign(Align::Center);
+    widget.set_size_request(17, 17);
+    widget
 }
 
 pub fn vertical(spacing: i32) -> GtkBox {
@@ -94,7 +110,9 @@ pub fn scroll(child: &impl IsA<Widget>, max_height: i32) -> ScrolledWindow {
         .min_content_width(0)
         .max_content_height(max_height)
         .propagate_natural_height(true)
-        .propagate_natural_width(true)
+        // Keep the card at its declared width instead of inheriting the full
+        // unwrapped natural width of its labels.
+        .propagate_natural_width(false)
         .build();
     scrolled.set_child(Some(child));
     scrolled

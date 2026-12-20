@@ -9,11 +9,10 @@ use crate::model::{
 /// Standard panel thickness fixed by C-84 (includes the 1 logical pixel border).
 pub const STANDARD_PANEL_PX: f64 = 48.0;
 
-/// Provisional geometry for the thin and wide thicknesses. The frozen design
-/// names the three thicknesses in C-64 but only fixes the standard height
-/// (48 px) in C-84; these two values stay in one table so a design revision
-/// only changes this function. See the Dev report for the recorded gap.
-pub const THIN_PANEL_PX: f64 = 40.0;
+/// Thin and wide panel thicknesses fixed by C-64
+/// (`tsic/lume-design@1a1e677`): thin 44, standard 48 (from C-84) and wide 64
+/// logical pixels, including the border.
+pub const THIN_PANEL_PX: f64 = 44.0;
 pub const WIDE_PANEL_PX: f64 = 64.0;
 
 pub fn thickness_px(thickness: PanelThickness) -> f64 {
@@ -40,6 +39,42 @@ pub fn panel_rect(output: Size, edge: PanelEdge, thickness_px: f64) -> Rect {
             0.0,
             thickness_px,
             output.height,
+        ),
+    }
+}
+
+/// Candidate panel strip inside a schematic preview screen box (C-64).
+///
+/// The represented output rectangle and its strip scale uniformly to the
+/// preview box, so the strip thickness is `s × t` for the scale `s` between
+/// the two rectangles. `preview_box` is the screen box representing `output`.
+pub fn preview_strip_rect(
+    output: Size,
+    preview_box: Size,
+    edge: PanelEdge,
+    thickness: PanelThickness,
+) -> Rect {
+    if output.width <= 0.0 || output.height <= 0.0 {
+        return Rect::new(0.0, 0.0, 0.0, 0.0);
+    }
+    let scale = (preview_box.width / output.width)
+        .min(preview_box.height / output.height)
+        .max(0.0);
+    let strip = thickness_px(thickness) * scale;
+    match edge {
+        PanelEdge::Top => Rect::new(0.0, 0.0, preview_box.width, strip),
+        PanelEdge::Bottom => Rect::new(
+            0.0,
+            (preview_box.height - strip).max(0.0),
+            preview_box.width,
+            strip,
+        ),
+        PanelEdge::Left => Rect::new(0.0, 0.0, strip, preview_box.height),
+        PanelEdge::Right => Rect::new(
+            (preview_box.width - strip).max(0.0),
+            0.0,
+            strip,
+            preview_box.height,
         ),
     }
 }
@@ -741,6 +776,60 @@ mod tests {
         assert_eq!(
             panel_rect(size, PanelEdge::Right, 48.0),
             Rect::new(1232.0, 0.0, 48.0, 800.0)
+        );
+        assert_eq!(
+            panel_rect(size, PanelEdge::Bottom, THIN_PANEL_PX),
+            Rect::new(0.0, 756.0, 1280.0, 44.0)
+        );
+        assert_eq!(
+            panel_rect(size, PanelEdge::Right, WIDE_PANEL_PX),
+            Rect::new(1216.0, 0.0, 64.0, 800.0)
+        );
+    }
+
+    #[test]
+    fn thin_standard_and_wide_thicknesses_match_the_frozen_values() {
+        assert_eq!(thickness_px(PanelThickness::Thin), 44.0);
+        assert_eq!(thickness_px(PanelThickness::Standard), 48.0);
+        assert_eq!(thickness_px(PanelThickness::Wide), 64.0);
+    }
+
+    #[test]
+    fn preview_strip_scales_with_its_screen_box() {
+        let output = Size::new(1280.0, 800.0);
+        let preview = Size::new(320.0, 200.0);
+        assert_eq!(
+            preview_strip_rect(output, preview, PanelEdge::Top, PanelThickness::Thin),
+            Rect::new(0.0, 0.0, 320.0, 11.0)
+        );
+        assert_eq!(
+            preview_strip_rect(output, preview, PanelEdge::Top, PanelThickness::Standard),
+            Rect::new(0.0, 0.0, 320.0, 12.0)
+        );
+        assert_eq!(
+            preview_strip_rect(output, preview, PanelEdge::Top, PanelThickness::Wide),
+            Rect::new(0.0, 0.0, 320.0, 16.0)
+        );
+        assert_eq!(
+            preview_strip_rect(output, preview, PanelEdge::Bottom, PanelThickness::Thin),
+            Rect::new(0.0, 189.0, 320.0, 11.0)
+        );
+        assert_eq!(
+            preview_strip_rect(output, preview, PanelEdge::Left, PanelThickness::Wide),
+            Rect::new(0.0, 0.0, 16.0, 200.0)
+        );
+        assert_eq!(
+            preview_strip_rect(output, preview, PanelEdge::Right, PanelThickness::Wide),
+            Rect::new(304.0, 0.0, 16.0, 200.0)
+        );
+        assert_eq!(
+            preview_strip_rect(
+                Size::new(640.0, 480.0),
+                Size::new(160.0, 120.0),
+                PanelEdge::Left,
+                PanelThickness::Standard
+            ),
+            Rect::new(0.0, 0.0, 12.0, 120.0)
         );
     }
 }
