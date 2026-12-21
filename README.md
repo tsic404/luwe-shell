@@ -155,6 +155,12 @@ host-supplied Chinese (`开`/`关`) or English (`On`/`Off`) state text. Full
 shared-control integration also waits on TSI-5394 and backend wiring, so the
 current run is fixture-driven.
 
+## Shell 2.0 architecture
+
+The [LUWE Shell 2.0 design](docs/architecture-2.0/README.md) describes the
+proposed extension model, layout and window policies, and configuration
+recovery. The GTK 4 implementation above follows the 26H2 design anchor.
+
 ## Contributing
 
 Open an issue for changes. No release process or security policy is published
