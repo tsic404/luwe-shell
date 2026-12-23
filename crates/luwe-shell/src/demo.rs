@@ -819,6 +819,38 @@ fn ready_snapshot() -> ShellSnapshot {
     base_snapshot(1280.0, 800.0, false, false)
 }
 
+/// Bundled service projection for the formal entry. Layout identity is applied
+/// separately by `formal::apply_assembly`; capture facts start unverified
+/// until the login-scoped capture boundary confirms them, and the demo
+/// brightness value stays out of the formal read model until a verified
+/// output projection is supplied through the startup seam.
+pub(crate) fn formal_read_model(login_generation: u64) -> ShellSnapshot {
+    let mut snapshot = ready_snapshot();
+    snapshot.login.generation = login_generation;
+    snapshot.quick.brightness = None;
+    snapshot.quick.capture = crate::capture::unverified_capture_view();
+    snapshot
+}
+
+/// Explicit demo fixture for the formal entry's screenshot/demo outputs. It is
+/// the only place simulated outputs enter the formal input; real Seatloom
+/// facts arrive through `formal::prepare_with_startup_outputs`.
+pub(crate) fn fixture_login_outputs(
+    snapshot: &ShellSnapshot,
+) -> Vec<crate::formal::VerifiedOutput> {
+    snapshot
+        .layout
+        .outputs
+        .iter()
+        .map(|output| crate::formal::VerifiedOutput {
+            output_id: output.id.as_str().to_string(),
+            logical_size: output.logical_size,
+            enabled: output.enabled,
+            authorized: output.authorized,
+        })
+        .collect()
+}
+
 fn compact_snapshot() -> ShellSnapshot {
     base_snapshot(640.0, 480.0, false, false)
 }

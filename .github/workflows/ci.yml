@@ -35,7 +35,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test workspace under a virtual display
         env:
-          LUWE_SHELL_CAPTURE_DIR: ci-artifacts/visual-26h2
+          LUWE_SHELL_CAPTURE_DIR: ci-artifacts/visual-shell2
           LUWE_SHELL_GITHUB_EVENT_NAME: ${{ github.event_name }}
           LUWE_SHELL_GITHUB_SHA: ${{ github.sha }}
           LUWE_SHELL_GITHUB_REF: ${{ github.ref }}
@@ -44,7 +44,7 @@ jobs:
       - name: Publish strict capture provenance
         if: always()
         run: |
-          manifest=ci-artifacts/visual-26h2/capture-manifest.tsv
+          manifest=ci-artifacts/visual-shell2/capture-manifest.tsv
           if test -f "$manifest"; then
             cat "$manifest"
             cat "$manifest" >> "$GITHUB_STEP_SUMMARY"
@@ -55,10 +55,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: visual-26h2-provenance
-          path: ci-artifacts/visual-26h2/
-          if-no-files-found: warn
+          name: visual-shell2-provenance
+          path: ci-artifacts/visual-shell2/
+          if-no-files-found: error
       - name: Verify the UI acceptance entry
         run: |
           cargo run -q -p luwe-shell -- --self-check
-          test "$(cargo run -q -p luwe-shell -- --list-scenarios | wc -l)" -eq 40
+          test "$(cargo run -q -p luwe-shell -- --list-scenarios | wc -l)" -eq 44

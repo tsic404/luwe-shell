@@ -44,10 +44,14 @@ pub enum Scenario {
     DesktopMenu,
     EmptyTrash,
     TaskOverflow,
+    Shell2Editor,
+    Shell2Playground,
+    Shell2QuickMissing,
+    Shell2OutputRecovery,
 }
 
 impl Scenario {
-    pub const ALL: [Scenario; 40] = [
+    pub const ALL: [Scenario; 44] = [
         Scenario::Ready,
         Scenario::Loading,
         Scenario::Error,
@@ -88,6 +92,10 @@ impl Scenario {
         Scenario::DesktopMenu,
         Scenario::EmptyTrash,
         Scenario::TaskOverflow,
+        Scenario::Shell2Editor,
+        Scenario::Shell2Playground,
+        Scenario::Shell2QuickMissing,
+        Scenario::Shell2OutputRecovery,
     ];
 
     pub fn name(self) -> &'static str {
@@ -132,6 +140,10 @@ impl Scenario {
             Scenario::DesktopMenu => "desktop-menu",
             Scenario::EmptyTrash => "empty-trash",
             Scenario::TaskOverflow => "task-overflow",
+            Scenario::Shell2Editor => "shell2-editor",
+            Scenario::Shell2Playground => "shell2-playground",
+            Scenario::Shell2QuickMissing => "shell2-quick-missing",
+            Scenario::Shell2OutputRecovery => "shell2-output-recovery",
         }
     }
 
@@ -172,6 +184,8 @@ impl Scenario {
             Scenario::TaskbarOverflow | Scenario::TaskbarShared | Scenario::TaskOverflow => {
                 (488, 480)
             }
+            Scenario::Shell2Editor => (1280, 800),
+            Scenario::Shell2Playground => (1120, 720),
             _ => (1280, 800),
         }
     }
@@ -199,6 +213,7 @@ pub struct UiConfig {
     pub reduced_motion: bool,
     pub language: Option<String>,
     pub screenshot_dir: Option<PathBuf>,
+    pub profile_path: Option<PathBuf>,
     pub head_sha: String,
     pub caption: bool,
     pub script: Option<String>,
@@ -221,6 +236,9 @@ impl UiConfig {
         let mut reduced_motion = false;
         let mut language = None;
         let mut screenshot_dir = None;
+        let mut profile_path = std::env::var_os("LUWE_SHELL_PROFILE")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from);
         let mut head_sha =
             std::env::var("LUWE_SHELL_HEAD_SHA").unwrap_or_else(|_| "unknown".into());
         let mut caption = true;
@@ -275,6 +293,13 @@ impl UiConfig {
                 "--screenshot-dir" => {
                     screenshot_dir = Some(PathBuf::from(next("--screenshot-dir")?));
                 }
+                "--profile" => {
+                    let value = next("--profile")?;
+                    if value.trim().is_empty() || value.contains('\0') {
+                        return Err("--profile must be a valid path".to_string());
+                    }
+                    profile_path = Some(PathBuf::from(value));
+                }
                 "--head-sha" => head_sha = next("--head-sha")?,
                 "--no-caption" => caption = false,
                 "--script" => script = Some(next("--script")?),
@@ -292,6 +317,7 @@ impl UiConfig {
             reduced_motion,
             language,
             screenshot_dir,
+            profile_path,
             head_sha,
             caption,
             script,
@@ -317,7 +343,7 @@ mod tests {
             assert!(width >= 320 && height >= 240);
             assert_eq!(scenario.compact(), width <= 640);
         }
-        assert_eq!(names.len(), 40);
+        assert_eq!(names.len(), 44);
         assert_eq!(Scenario::parse("does-not-exist"), None);
     }
 
@@ -385,6 +411,8 @@ mod tests {
             "en-US",
             "--screenshot-dir",
             "shots",
+            "--profile",
+            "custom-profile.toml",
             "--head-sha",
             "abc123",
             "--script",
@@ -397,6 +425,10 @@ mod tests {
         assert!(config.reduced_motion);
         assert_eq!(config.language.as_deref(), Some("en-US"));
         assert_eq!(config.screenshot_dir, Some(PathBuf::from("shots")));
+        assert_eq!(
+            config.profile_path,
+            Some(PathBuf::from("custom-profile.toml"))
+        );
         assert_eq!(config.head_sha, "abc123");
         assert!(config.caption);
         assert_eq!(config.script.as_deref(), Some("open-launcher,search:终端"));
@@ -431,6 +463,8 @@ mod tests {
         assert!(UiConfig::parse_args(["--theme", "sepia"]).is_err());
         assert!(UiConfig::parse_args(["--language", "  "]).is_err());
         assert!(UiConfig::parse_args(["--language", "en\0US"]).is_err());
+        assert!(UiConfig::parse_args(["--profile"]).is_err());
+        assert!(UiConfig::parse_args(["--profile", "   "]).is_err());
         assert!(UiConfig::parse_args(["--unknown"]).is_err());
     }
 }

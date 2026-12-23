@@ -8,7 +8,7 @@ use gtk4::{
 };
 use luwe_sdk_controls::{
     ActionId, Availability as SdkAvailability, BusinessStatus, ControlId, ControlModel, Direction,
-    Field, SelectionList, SelectionOption, Switch,
+    SelectionList, SelectionOption, Switch,
 };
 use luwe_shell_core::contrast;
 use luwe_shell_core::desktop::DesktopMenuAction;
@@ -25,6 +25,7 @@ use luwe_shell_core::window_switch::WindowEntry;
 
 use crate::icons::{self, Icon};
 use crate::ui::controls::{self, SdkBinding, SdkKind};
+use crate::ui::shell2;
 use crate::ui::widgets::*;
 use crate::ui::AppState;
 use crate::wallpaper;
@@ -127,28 +128,6 @@ fn section_heading(icon: Icon, text: &str, palette: &contrast::ThemePalette) -> 
     row.append(&icons::icon_widget(icon, 20, palette.text));
     row.append(&section_title(text));
     row
-}
-
-fn quick_tile(icon: Icon, text: &str, active: bool, palette: &contrast::ThemePalette) -> GtkBox {
-    let tile = vertical(2);
-    tile.set_hexpand(true);
-    tile.add_css_class("quick-tile");
-    if active {
-        tile.add_css_class("quick-tile-active");
-    }
-    let icon_color = if active {
-        palette.accent_text
-    } else {
-        palette.text
-    };
-    tile.append(&icons::icon_widget(icon, 22, icon_color));
-    let text_label = label(text, &["quick-tile-label"], true);
-    text_label.set_halign(Align::Center);
-    text_label.set_xalign(0.5);
-    text_label.set_justify(gtk4::Justification::Center);
-    text_label.set_max_width_chars(12);
-    tile.append(&text_label);
-    tile
 }
 
 fn app_grid(
@@ -1602,6 +1581,7 @@ pub(crate) fn audio_option_value(
     )
 }
 
+#[cfg(test)]
 fn media_action_key(action: MediaAction) -> &'static str {
     match action {
         MediaAction::Play => "play",
@@ -1980,531 +1960,27 @@ fn build_quick_settings(
     state: &Rc<RefCell<AppState>>,
     sdk: &mut Vec<SdkBinding>,
 ) -> GtkBox {
-    let root = vertical(8);
-    let Some(quick) = app.controller.quick_snapshot() else {
+    if let Some(reason) = shell2::quick_all_missing_reason(app) {
+        return shell2::build_quick_all_missing_panel(app, state, &reason);
+    }
+    let root = vertical(0);
+    if app.controller.quick_snapshot().is_none() {
         root.append(&message("正在读取快捷设置。", "info"));
         return root;
-    };
-    let theme = controls::sdk_theme(app.theme);
-    let reduced_motion = app.config.reduced_motion;
-    let palette = contrast::palette(app.theme);
-    let summary = vertical(8);
-    let tiles = horizontal(8);
-    tiles.set_homogeneous(true);
-    tiles.append(&quick_tile(
-        Icon::Wifi,
-        &format!(
-            "{}{}",
-            quick.network_label,
-            if quick.network_offline {
-                "（离线）"
-            } else {
-                ""
-            }
-        ),
-        !quick.network_offline,
-        &palette,
-    ));
-    let dnd_manual = app.controller.dnd_status().manual;
-    tiles.append(&quick_tile(
-        Icon::Moon,
-        if dnd_manual {
-            "勿扰 · 开"
-        } else {
-            "勿扰 · 关"
-        },
-        dnd_manual,
-        &palette,
-    ));
-    tiles.append(&quick_tile(
-        Icon::Battery,
-        &format!(
-            "电量 {}%",
-            quick
-                .battery_percent
-                .map(|value| value.to_string())
-                .unwrap_or_else(|| "未知".into())
-        ),
-        false,
-        &palette,
-    ));
-    summary.append(&tiles);
-    if quick.network_offline {
-        summary.append(&message("网络后端离线；其他可用控制仍可操作。", "warning"));
     }
-    summary.append(&secondary(&format!(
-        "会话音量：{}",
-        quick
-            .session_volume_percent
-            .map(|value| format!("{value}%"))
-            .unwrap_or_else(|| "未知".into())
-    )));
-    root.append(&summary);
-
-    root.append(&dnd_section(app, state, sdk));
-
-    let audio = elevated(6);
-    audio.append(&section_heading(Icon::Sound, "音频", &palette));
-    let audio_state = app.controller.audio_state();
-    for route in &quick.audio.routes {
-        audio.append(&body(&format!(
-            "{} · {}",
-            quick::audio_route_label(route),
-            quick::audio_current_label(route)
-        )));
-        if let Some(last) = quick::audio_last_observed_label(route) {
-            audio.append(&secondary(&last));
-        }
-        if !route.read_authorized {
-            audio.append(&message("当前登录无权读取此音频路由。", "warning"));
-        } else if route.offline {
-            audio.append(&message("音频后端离线；写操作已禁用。", "warning"));
-        }
-        if let Some(route_state) = audio_state.route_state(route.direction, route.scope) {
-            if let Some(pending) = &route_state.pending {
-                let target = route
-                    .devices
-                    .iter()
-                    .find(|device| device.id == pending.device)
-                    .map(|device| device.name.clone())
-                    .unwrap_or_else(|| pending.device.to_string());
-                audio.append(&message(&format!("提交中：{target}（等待新回读）"), "info"));
-            }
-            if let Some(error) = &route_state.error {
-                audio.append(&message(error, "error"));
-            }
-            if let Some(notice) = &route_state.notice {
-                audio.append(&message(notice, "info"));
-            }
-        }
-    }
-    audio.append(&secondary(
-        "会话音量与音频路由分开；切换设备不会改变会话音量或开始采音。",
-    ));
-    let audio_actions = horizontal(6);
-    audio_actions.append(&button(
-        state,
-        "音频设备",
-        "打开音频设备",
-        "选择输入或输出方向与作用域中的设备",
-        "quick-audio-devices",
-        &["plain-button"],
-        true,
-        None,
-        |app| {
-            app.local_error = None;
-            if !app.controller.open_audio_devices() {
-                app.local_error = Some("当前不能打开音频设备".into());
-            }
-        },
-    ));
-    let sound_reason = quick::SOUND_SETTINGS_UNAVAILABLE.to_string();
-    audio_actions.append(&button(
-        state,
-        "打开声音设置",
-        "打开声音设置（不可用）",
-        &sound_reason,
-        "quick-sound-settings",
-        &["plain-button"],
-        false,
-        Some(sound_reason.as_str()),
-        |_| {},
-    ));
-    audio.append(&audio_actions);
-    audio.append(&secondary(&sound_reason));
-    root.append(&audio);
-
-    if let Some(brightness) = &quick.brightness {
-        if brightness.read_authorized {
-            let brightness_state = app.controller.brightness_state();
-            let section = elevated(6);
-            section.append(&section_heading(Icon::Screen, "亮度", &palette));
-            section.append(&body(&format!(
-                "{} · {}",
-                brightness.output_name, brightness.scope_label
-            )));
-            if brightness.shared_effect {
-                section.append(&secondary("调整会共享影响其他登录或席位。"));
-            }
-            if let Some(pending) = &brightness_state.pending {
-                section.append(&message(
-                    &format!(
-                        "提交中：请求 {}%，实际 {}%",
-                        pending.target, brightness.value_percent
-                    ),
-                    "info",
-                ));
-            } else if let Some(value) =
-                quick::BrightnessState::display_value(brightness, brightness_state)
-            {
-                section.append(&body(&format!("当前：{value}")));
-            }
-            let write_reason = quick::brightness_write_reason(brightness);
-            let field_availability = match &write_reason {
-                Some(reason) => SdkAvailability::Disabled {
-                    reason: format!("只读不可写：{reason}"),
-                },
-                None => SdkAvailability::Enabled,
-            };
-            let model = ControlModel::Field(Field {
-                control_id: ControlId::new(format!("brightness-{}", brightness.output_id)),
-                action_id: ActionId::new("brightness"),
-                name: format!("亮度 · {}", brightness.output_name),
-                unit: Some("%".into()),
-                scope: Some(format!(
-                    "{} · {}",
-                    brightness.scope_label,
-                    if brightness.shared_effect {
-                        "共享影响"
-                    } else {
-                        "仅本席"
-                    }
-                )),
-                value: Some(brightness.value_percent.to_string()),
-                availability: field_availability,
-                helper_text: Some(match &write_reason {
-                    Some(_) => "只读时保留实际回读，不能修改。".into(),
-                    None => "输入 0-100 后按 Enter 提交；等待同一输出的新回读确认。".into(),
-                }),
-                direction: Direction::Ltr,
-            });
-            if let Some(widget) = controls::bind(
-                sdk,
-                SdkKind::Brightness {
-                    output: brightness.output_id.clone(),
-                },
-                model,
-                theme,
-                reduced_motion,
-            ) {
-                section.append(&widget);
-            }
-            if let Some(error) = &brightness_state.error {
-                section.append(&message(error, "error"));
-            }
-            if let Some(notice) = &brightness_state.notice {
-                section.append(&message(notice, "info"));
-            }
-            section.append(&secondary(
-                "仅向 Services 提交此输出的目标亮度；拒绝、离线或权限撤销会保留实际值并说明。",
-            ));
-            root.append(&section);
-        }
-    }
-
-    if let MediaView::Visible {
-        players,
-        capability_reason,
-    } = &quick.media
-    {
-        if !players.is_empty() {
-            let media_state = app.controller.media_state();
-            let section = elevated(6);
-            section.append(&section_heading(Icon::Art, "媒体", &palette));
-            if let Some(reason) = capability_reason {
-                section.append(&message(reason, "warning"));
-            }
-            if players.len() > 1 {
-                let options: Vec<SelectionOption> = players
-                    .iter()
-                    .map(|player| SelectionOption {
-                        value: player.id.as_str().to_string(),
-                        label: format!("{} · {}", player.name, quick::playback_label(player.state)),
-                        disabled_reason: None,
-                    })
-                    .collect();
-                let model = ControlModel::SelectionList(SelectionList {
-                    control_id: ControlId::new("media-player"),
-                    name: "选择播放器".into(),
-                    action_id: ActionId::new("media-player"),
-                    options,
-                    selected: media_state
-                        .selected
-                        .as_ref()
-                        .map(|id| id.as_str().to_string()),
-                    availability: SdkAvailability::Enabled,
-                    helper_text: Some("先选择具体播放器；确认动作只发给所选播放器。".into()),
-                    direction: Direction::Ltr,
-                });
-                if let Some(widget) =
-                    controls::bind(sdk, SdkKind::MediaSelect, model, theme, reduced_motion)
-                {
-                    section.append(&widget);
-                }
-            }
-            if let Some(player) = media_state.selected_player(&quick.media) {
-                section.append(&body(&format!(
-                    "{}：{}",
-                    player.name,
-                    player.title.clone().unwrap_or_else(|| "未知曲目".into())
-                )));
-                section.append(&secondary(&format!(
-                    "状态：{}",
-                    quick::playback_label(player.state)
-                )));
-                if let Some(reason) = &player.read_only_reason {
-                    section.append(&message(&format!("只读：{reason}"), "warning"));
-                }
-                if media_state
-                    .pending
-                    .as_ref()
-                    .is_some_and(|pending| pending.player == player.id)
-                {
-                    if let Some(pending) = &media_state.pending {
-                        section.append(&message(
-                            &format!("提交中：{}", quick::media_action_label(pending.action)),
-                            "info",
-                        ));
-                    }
-                }
-                let selected_required = players.len() > 1 && media_state.selected.is_none();
-                if player.allowed_actions.is_empty() {
-                    section.append(&secondary("此播放器没有开放可用操作。"));
-                } else {
-                    let actions = horizontal(6);
-                    for action in &player.allowed_actions {
-                        let action = *action;
-                        let player_id = player.id.clone();
-                        let player_name = player.name.clone();
-                        let action_label = quick::media_action_label(action);
-                        let enabled = player.controllable && !selected_required;
-                        let disabled_reason = if let Some(reason) = &player.read_only_reason {
-                            Some(reason.clone())
-                        } else if selected_required {
-                            Some("请先选择具体播放器".into())
-                        } else {
-                            None
-                        };
-                        actions.append(&button(
-                            state,
-                            action_label,
-                            &format!("{action_label} {player_name}"),
-                            &format!("向所选播放器「{player_name}」提交{action_label}意愿"),
-                            &format!(
-                                "media-action:{}:{}",
-                                player_id.as_str(),
-                                media_action_key(action)
-                            ),
-                            &["plain-button"],
-                            enabled,
-                            disabled_reason.as_deref(),
-                            move |app| {
-                                app.local_error = None;
-                                if let Err(reason) = app
-                                    .controller
-                                    .submit_media_action(player_id.clone(), action)
-                                {
-                                    if app.controller.media_state().error.is_none() {
-                                        app.local_error = Some(reason);
-                                    }
-                                }
-                            },
-                        ));
-                    }
-                    section.append(&actions);
-                }
-            }
-            if let Some(error) = &media_state.error {
-                section.append(&message(error, "error"));
-            }
-            if let Some(notice) = &media_state.notice {
-                section.append(&message(notice, "info"));
-            }
-            section.append(&secondary(
-                "只使用 Services 返回的可见播放器和允许动作；失效或切换播放器不会向另一播放器重发。",
-            ));
-            root.append(&section);
-        }
-    }
-
-    let capture = &quick.capture;
-    let capture_state = app.controller.capture_state();
-    let capture_section = elevated(6);
-    capture_section.append(&section_heading(Icon::Camera, "截图与录屏", &palette));
-    capture_section.append(&body(&format!(
-        "截图：{}",
-        quick::screenshot_status(capture)
-    )));
-    let shot_enabled = match &capture.screenshot_capability {
-        CaptureCapability::Available => {
-            !matches!(&capture.screenshot_attempt, CaptureAttempt::Selecting)
-        }
-        CaptureCapability::Disabled(_) => false,
-    };
-    let shot_reason = match &capture.screenshot_capability {
-        CaptureCapability::Disabled(reason) => Some(reason.clone()),
-        CaptureCapability::Available
-            if matches!(&capture.screenshot_attempt, CaptureAttempt::Selecting) =>
-        {
-            Some("正在选择截图目标".into())
-        }
-        _ => None,
-    };
-    let shot_row = horizontal(6);
-    shot_row.append(&button(
-        state,
-        "截图",
-        "截图",
-        "通过门户选择本次截图目标，不附带其他权限",
-        "quick-screenshot",
-        &["action-button"],
-        shot_enabled,
-        shot_reason.as_deref(),
-        |app| {
-            app.local_error = None;
-            if let Err(reason) = app.controller.request_screenshot() {
-                if app.controller.capture_state().error.is_none() {
-                    app.local_error = Some(reason);
-                }
-            }
-        },
-    ));
-    if matches!(&capture.screenshot_attempt, CaptureAttempt::Completed)
-        && capture.screenshot_result.is_some()
-    {
-        shot_row.append(&button(
-            state,
-            "打开截图",
-            "打开截图",
-            "打开本次已保存的截图结果",
-            "quick-open-screenshot",
-            &["plain-button"],
-            true,
-            None,
-            |app| {
-                app.local_error = None;
-                if let Err(reason) = app.controller.open_screenshot() {
-                    if app.controller.capture_state().error.is_none() {
-                        app.local_error = Some(reason);
-                    }
-                }
-            },
-        ));
-    }
-    capture_section.append(&shot_row);
-    if let Some(result) = &capture.screenshot_result {
-        if matches!(&capture.screenshot_attempt, CaptureAttempt::Completed) {
-            capture_section.append(&secondary(&format!("截图位置：{}", result.location)));
-        }
-    }
-    capture_section.append(&body(&format!(
-        "录屏：{}",
-        quick::recording_status(capture)
-    )));
-    let recording_in_progress = matches!(
-        &capture.recording.state,
-        RecordingState::Recording | RecordingState::StopPending | RecordingState::Stopping
-    );
-    if recording_in_progress {
-        if let Some(target) = &capture.recording.target {
-            capture_section.append(&secondary(&format!("录制目标：{target}")));
-        }
-        capture_section.append(&label(
-            quick::recording_status(capture).as_str(),
-            &["badge"],
-            false,
-        ));
-        let stop_pending = capture_state.stop_pending.is_some();
-        let stop_reason = if stop_pending {
-            Some("正在等待停止确认".to_string())
-        } else if quick::recording_can_stop(capture) {
-            None
-        } else {
-            Some("当前不能停止录屏".to_string())
-        };
-        capture_section.append(&button(
-            state,
-            "停止录屏",
-            "停止录屏",
-            "停止本次本地录屏并等待实际关闭核对",
-            "quick-stop-recording",
-            &["action-button"],
-            stop_reason.is_none(),
-            stop_reason.as_deref(),
-            |app| {
-                app.local_error = None;
-                if let Err(reason) = app.controller.stop_recording() {
-                    if app.controller.capture_state().error.is_none() {
-                        app.local_error = Some(reason);
-                    }
-                }
-            },
-        ));
+    // C-213: the six cards are judged from the actual popup frame, so narrow
+    // real windows fall to the single-column tier and scroll, and no legacy
+    // summary block is appended after the root cards.
+    let surface = app.allocated_surface_size();
+    let popup = if surface.width <= 480.0 {
+        surface
     } else {
-        let record_reason = match &capture.recording_capability {
-            CaptureCapability::Disabled(reason) => Some(reason.clone()),
-            CaptureCapability::Available => match &capture.recording.state {
-                RecordingState::Idle | RecordingState::Stopped | RecordingState::Failed(_) => None,
-                RecordingState::Starting => Some("正在开始录屏".into()),
-                RecordingState::Stopping | RecordingState::StopPending => {
-                    Some("正在等待停止确认".into())
-                }
-                RecordingState::Recording => None,
-            },
-        };
-        capture_section.append(&button(
-            state,
-            "录屏",
-            "录屏",
-            "通过门户选择本次录屏目标并向 Services 提交录制意愿",
-            "quick-record",
-            &["action-button"],
-            record_reason.is_none(),
-            record_reason.as_deref(),
-            |app| {
-                app.local_error = None;
-                if let Err(reason) = app.controller.request_recording() {
-                    if app.controller.capture_state().error.is_none() {
-                        app.local_error = Some(reason);
-                    }
-                }
-            },
-        ));
-    }
-    if let Some(notice) = &capture_state.notice {
-        capture_section.append(&message(notice, "info"));
-    }
-    if let Some(error) = &capture_state.error {
-        capture_section.append(&message(error, "error"));
-    }
-    capture_section.append(&secondary(
-        "本地录屏只在快捷设置显示状态与停止入口，不占任务栏共享状态槽；同时发生的共享单独显示。",
-    ));
-    root.append(&capture_section);
-
-    if !quick.sharing.is_empty() {
-        let sharing = elevated(6);
-        sharing.append(&section_heading(Icon::ShareWatch, "共享状态", &palette));
-        if let Some(summary) = app.controller.sharing_summary() {
-            sharing.append(&body(&summary.description()));
-        }
-        for row in &quick.sharing {
-            sharing.append(&secondary(&format!("• {}", quick::sharing_row_label(row))));
-        }
-        sharing.append(&button(
-            state,
-            "查看共享详情",
-            "查看共享详情",
-            "打开共享详情，按原授权逐行确认停止",
-            "quick-sharing-details",
-            &["plain-button"],
-            true,
-            None,
-            |app| {
-                app.local_error = None;
-                app.controller
-                    .open_sharing_details(FocusSource::PanelQuickSettings);
-            },
-        ));
-        sharing.append(&secondary(
-            "停止共享须在详情中逐行确认；本地录屏不占此入口。",
-        ));
-        root.append(&sharing);
-    }
-
-    root.append(&secondary(
-        "快捷设置只读取设备与门户事实，并向 Services 或门户提交意愿；不在 Shell 内实现授权或硬件后端。",
-    ));
+        Size::new(
+            (surface.width - 32.0).clamp(260.0, 408.0),
+            (surface.height - 130.0).max(160.0),
+        )
+    };
+    root.append(&shell2::build_quick_root(app, state, sdk, popup));
     root
 }
 
@@ -3207,6 +2683,38 @@ fn build_session_menu(app: &AppState, state: &Rc<RefCell<AppState>>) -> GtkBox {
     root.append(&secondary(
         "会话动作由系统负责执行；Shell 只提交请求，不包含席位身份。",
     ));
+    // AC-207 formal entry: 会话菜单 → Shell Settings → 桌面布局编辑器 opens
+    // `window.settings-editor` on the shared editor session.
+    let settings = horizontal(10);
+    settings.add_css_class("list-row");
+    settings.set_hexpand(true);
+    settings.append(&icons::icon_widget(Icon::Settings, 20, palette.text));
+    let settings_text = vertical(1);
+    settings_text.set_hexpand(true);
+    settings_text.append(&label("Shell Settings", &["row-title"], false));
+    settings_text.append(&secondary("桌面布局编辑器 · window.settings-editor"));
+    settings.append(&settings_text);
+    let settings_button = button(
+        state,
+        "桌面布局编辑器",
+        "Shell Settings · 桌面布局编辑器",
+        "打开桌面布局编辑器（window.settings-editor）",
+        "session-open-layout-editor",
+        &["plain-button"],
+        true,
+        None,
+        |app| {
+            if let Some(shell2) = &mut app.shell2 {
+                shell2.editor_visible = true;
+                shell2.playground_visible = false;
+                shell2.playground = None;
+            }
+            app.controller.back();
+        },
+    );
+    settings_button.set_valign(Align::Center);
+    settings.append(&settings_button);
+    root.append(&settings);
     let actions = app.controller.session_actions().to_vec();
     if actions.is_empty() {
         root.append(&message("当前没有可用的会话动作。", "info"));

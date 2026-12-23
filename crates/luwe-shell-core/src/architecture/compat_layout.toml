@@ -1,0 +1,287 @@
+schema = "org.luwe.shell.layout"
+version = 2
+layout_id = "layout.windows-compat"
+style_id = "style.windows-default"
+overrides = []
+
+[[objects]]
+id = "window.desktop"
+kind = "window"
+parent = ""
+config = { output = "all", workspace = "all", anchor = "free", reserve = false, style = "style.windows-default", root = "container.desktop-root" }
+
+[[objects]]
+id = "container.desktop-root"
+kind = "container"
+parent = "window.desktop"
+config = { mode = "Mixed", layout = "layout.desktop-grid", editable = true }
+
+[[objects]]
+id = "widget.desktop-apps"
+kind = "widget"
+parent = "container.desktop-root"
+config = { provider = "org.luwe.desktop-apps", size = "recommended" }
+
+[[objects]]
+id = "widget.desktop-files"
+kind = "widget"
+parent = "container.desktop-root"
+config = { provider = "org.luwe.desktop-files", size = "recommended" }
+
+[[objects]]
+id = "widget.battery"
+kind = "widget"
+parent = "container.tray-root"
+config = { provider = "org.luwe.battery", service = "service.power" }
+
+[[objects]]
+id = "widget.launcher-trigger"
+kind = "widget"
+parent = "container.tasks-root"
+config = { provider = "org.luwe.launcher", action = "action.launcher.toggle", popup = "popup.start-menu" }
+
+[[objects]]
+id = "widget.workspace-switcher"
+kind = "widget"
+parent = "container.tasks-root"
+config = { provider = "org.luwe.workspace-switcher", service = "service.window-view" }
+
+[[objects]]
+id = "widget.task-manager"
+kind = "widget"
+parent = "container.tasks-root"
+config = { provider = "org.luwe.task-manager", service = "service.window-view", mode = "managed" }
+
+[[objects]]
+id = "widget.tray"
+kind = "widget"
+parent = "container.tray-root"
+config = { provider = "org.luwe.tray", mode = "managed" }
+
+[[objects]]
+id = "widget.quick-settings-trigger"
+kind = "widget"
+parent = "container.tray-root"
+config = { provider = "org.luwe.quick-settings", role = "trigger-container", popup = "popup.quick-settings", triggers = ["widget.network", "widget.audio", "widget.battery"] }
+
+[[objects]]
+id = "widget.clock"
+kind = "widget"
+parent = "container.tray-root"
+config = { provider = "org.luwe.clock", service = "service.locale-time" }
+
+[[objects]]
+id = "widget.notification-trigger"
+kind = "widget"
+parent = "container.tray-root"
+config = { provider = "org.luwe.notifications", popup = "popup.notification-center", service = "service.notifications" }
+
+[[objects]]
+id = "window.notification-center"
+kind = "window"
+parent = ""
+config = { output = "follow-current", workspace = "follow-current", anchor = "top-right", reserve = false, role = "popup-host", root = "container.notification-center-root" }
+
+[[objects]]
+id = "container.notification-center-root"
+kind = "container"
+parent = "window.notification-center"
+config = { mode = "Managed", layout = "layout.notification-host" }
+
+[[objects]]
+id = "popup.notification-center"
+kind = "popup"
+parent = "window.notification-center"
+config = { layout = "layout.notification-list", local_state = "state.notification-center" }
+
+[[objects]]
+id = "widget.notification-list"
+kind = "widget"
+parent = "popup.notification-center"
+config = { provider = "org.luwe.notification-list", service = "service.notifications" }
+
+[[objects]]
+id = "popup.quick-settings"
+kind = "popup"
+parent = "window.tray"
+config = { layout = "layout.quick-settings-grid", local_state = "state.quick-settings" }
+
+[[objects]]
+id = "popup.toast-host"
+kind = "popup"
+parent = "window.desktop"
+config = { role = "toast-host", local_state = "state.toast" }
+
+[[objects]]
+id = "container.quick-settings-content"
+kind = "container"
+parent = "popup.quick-settings"
+config = { mode = "Mixed", layout = "layout.quick-settings-grid", editable = true }
+
+[[objects]]
+id = "widget.network"
+kind = "widget"
+parent = "container.quick-settings-content"
+config = { provider = "org.luwe.network", service = "service.network" }
+
+[[objects]]
+id = "widget.audio"
+kind = "widget"
+parent = "container.quick-settings-content"
+config = { provider = "org.luwe.audio", service = "service.audio" }
+
+[[objects]]
+id = "widget.bluetooth"
+kind = "widget"
+parent = "container.quick-settings-content"
+config = { provider = "org.luwe.bluetooth", service = "service.bluetooth" }
+
+[[objects]]
+id = "widget.brightness"
+kind = "widget"
+parent = "container.quick-settings-content"
+config = { provider = "org.luwe.brightness", service = "service.display" }
+
+[[objects]]
+id = "widget.do-not-disturb"
+kind = "widget"
+parent = "container.quick-settings-content"
+config = { provider = "org.luwe.do-not-disturb", service = "service.notifications" }
+
+[[objects]]
+id = "widget.capture"
+kind = "widget"
+parent = "container.quick-settings-content"
+config = { provider = "org.luwe.capture", service = "service.portal" }
+
+[[objects]]
+id = "popup.network-details"
+kind = "popup"
+parent = "widget.network"
+config = { layout = "layout.network-list", parent_popup = "popup.quick-settings" }
+
+[[objects]]
+id = "widget.network-list"
+kind = "widget"
+parent = "popup.network-details"
+config = { provider = "org.luwe.network-list", service = "service.network" }
+
+[[objects]]
+id = "popup.start-menu"
+kind = "popup"
+parent = "widget.launcher-trigger"
+config = { layout = "layout.start-menu-grid", local_state = "state.start-menu" }
+
+[[objects]]
+id = "container.start-menu-content"
+kind = "container"
+parent = "popup.start-menu"
+config = { mode = "Mixed", layout = "layout.start-menu-grid", editable = true }
+
+[[objects]]
+id = "widget.start-search"
+kind = "widget"
+parent = "container.start-menu-content"
+config = { provider = "org.luwe.start-search", state_key = "search_query" }
+
+[[objects]]
+id = "widget.pinned-apps"
+kind = "widget"
+parent = "container.start-menu-content"
+config = { provider = "org.luwe.pinned-apps", service = "service.app-index" }
+
+[[objects]]
+id = "widget.recent-items"
+kind = "widget"
+parent = "container.start-menu-content"
+config = { provider = "org.luwe.recent-items", service = "service.app-index" }
+
+[[objects]]
+id = "widget.app-list"
+kind = "widget"
+parent = "container.start-menu-content"
+config = { provider = "org.luwe.app-list", service = "service.app-index" }
+
+[[objects]]
+id = "widget.user-menu"
+kind = "widget"
+parent = "container.start-menu-content"
+config = { provider = "org.luwe.user-menu", action = "action.session-menu" }
+
+[[objects]]
+id = "widget.power-menu"
+kind = "widget"
+parent = "container.start-menu-content"
+config = { provider = "org.luwe.power-menu", action = "action.power-menu" }
+
+[[objects]]
+id = "window.settings-editor"
+kind = "window"
+parent = ""
+config = { output = "follow-current", workspace = "follow-current", role = "settings-entry", service = "service.layout-editor", root = "container.settings-editor-root" }
+
+[[objects]]
+id = "container.settings-editor-root"
+kind = "container"
+parent = "window.settings-editor"
+config = { mode = "Managed", layout = "layout.settings-editor" }
+
+[[objects]]
+id = "window.playground"
+kind = "window"
+parent = ""
+config = { output = "follow-current", workspace = "follow-current", role = "developer-tool", service = "service.layout-editor", root = "container.playground-root" }
+
+[[objects]]
+id = "container.playground-root"
+kind = "container"
+parent = "window.playground"
+config = { mode = "Managed", layout = "layout.playground" }
+
+[[objects]]
+id = "group.bottom-taskbar"
+kind = "window-group"
+parent = ""
+config = { output = "all", workspace = "all", anchor = "bottom-center", layout = "layout.taskbar-group", members = ["window.tasks", "window.tray"], reserve = { mode = "group", thickness = 48, margin = 0 } }
+
+[[objects]]
+id = "window.tasks"
+kind = "window"
+parent = "group.bottom-taskbar"
+config = { role = "task-manager", height = 48, reserve = "group-managed", root = "container.tasks-root" }
+
+[[objects]]
+id = "window.tray"
+kind = "window"
+parent = "group.bottom-taskbar"
+config = { role = "tray", height = 48, reserve = "group-managed", root = "container.tray-root" }
+
+[[objects]]
+id = "container.tasks-root"
+kind = "container"
+parent = "window.tasks"
+config = { mode = "Managed", layout = "layout.tasks-flex" }
+
+[[objects]]
+id = "container.tray-root"
+kind = "container"
+parent = "window.tray"
+config = { mode = "Managed", layout = "layout.tray-flex" }
+
+[[objects]]
+id = "behavior.auto-dock"
+kind = "behavior"
+parent = "group.bottom-taskbar"
+config = { provider = "org.luwe.auto-dock", trigger = "state.maximized" }
+
+[[objects]]
+id = "behavior.auto-hide"
+kind = "behavior"
+parent = "group.bottom-taskbar"
+config = { provider = "org.luwe.auto-hide", trigger = "state.fullscreen", delay_ms = 500 }
+
+[[objects]]
+id = "behavior.edge-activation"
+kind = "behavior"
+parent = "group.bottom-taskbar"
+config = { provider = "org.luwe.edge-activation", edge = "bottom", width = "60%", height = 3 }

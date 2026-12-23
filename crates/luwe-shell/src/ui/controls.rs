@@ -231,9 +231,16 @@ fn apply_event(app: &mut AppState, kind: SdkKind, event: UserEvent) {
             );
         }
         (SdkKind::Brightness { output }, UserEventKind::FieldEditRequested { value }) => {
+            if app.assembly.is_some()
+                && crate::ui::shell2::current_trigger_binding(app)
+                    .is_none_or(|binding| binding.output_id != output.as_str())
+            {
+                app.local_error = Some("亮度投影不属于当前输出".into());
+                return;
+            }
             match parse_brightness_input(&value) {
                 Ok(percent) => {
-                    if let Err(reason) = app.controller.submit_brightness(percent) {
+                    if let Err(reason) = app.controller.submit_brightness(&output, percent) {
                         app.local_error = Some(reason);
                     } else {
                         app.local_error = None;
@@ -241,7 +248,6 @@ fn apply_event(app: &mut AppState, kind: SdkKind, event: UserEvent) {
                 }
                 Err(reason) => app.local_error = Some(reason),
             }
-            let _ = output;
         }
         (SdkKind::MediaSelect, UserEventKind::SelectionRequested { value }) => {
             app.controller

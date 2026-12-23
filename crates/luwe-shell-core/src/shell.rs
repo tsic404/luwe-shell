@@ -2175,7 +2175,11 @@ impl ShellController {
         Ok(())
     }
 
-    pub fn submit_brightness(&mut self, target_percent: u8) -> Result<(), String> {
+    pub fn submit_brightness(
+        &mut self,
+        output: &OutputId,
+        target_percent: u8,
+    ) -> Result<(), String> {
         if !self.can_act() {
             return Err("当前不能调整亮度".into());
         }
@@ -2184,6 +2188,11 @@ impl ShellController {
             .as_ref()
             .and_then(|snapshot| snapshot.quick.brightness.clone())
             .ok_or_else(|| "当前没有可读亮度".to_string())?;
+        if &brightness.output_id != output {
+            let reason = "亮度字段不属于当前输出".to_string();
+            self.brightness.error = Some(reason.clone());
+            return Err(reason);
+        }
         let request_id = self.next_request_id();
         let pending = self
             .brightness
@@ -2924,6 +2933,7 @@ mod tests {
         let mut controller = ready();
         let toast_id = controller.push_toast("已复制路径", true).unwrap();
         assert_eq!(controller.unread_count(), 0);
+        assert!(controller.history().is_empty());
         assert_eq!(controller.active_toasts().len(), 1);
         // Unverified source is refused.
         assert!(controller.push_toast("伪造", false).is_none());
@@ -2931,6 +2941,7 @@ mod tests {
         assert_eq!(controller.active_toasts().len(), 1);
         controller.tick(now() + Duration::seconds(4));
         assert!(controller.active_toasts().is_empty());
+        assert!(controller.history().is_empty());
         let _ = toast_id;
     }
 

@@ -6,6 +6,7 @@
 //! records in this crate only track the shell's own pending wishes until a new
 //! authoritative readback confirms them.
 
+pub mod architecture;
 pub mod calculator;
 pub mod contrast;
 pub mod desktop;

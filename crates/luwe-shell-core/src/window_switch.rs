@@ -647,6 +647,61 @@ mod tests {
     }
 
     #[test]
+    fn same_title_windows_never_guess_neighbour_after_target_closes_or_stale_receipt() {
+        let mut layout = layout(WorkspaceScope::Global);
+        layout.view.generation = 4;
+        let mut first = window(
+            "w-doc-1",
+            "未命名文档",
+            "work",
+            "a1",
+            WorkspaceScope::Global,
+        );
+        first.generation = 4;
+        let mut second = window(
+            "w-doc-2",
+            "未命名文档",
+            "work",
+            "a1",
+            WorkspaceScope::Global,
+        );
+        second.generation = 4;
+        layout.windows.push(first);
+        layout.windows.push(second);
+
+        let entries = selectable_windows(&layout);
+        let mut selection = WindowSelection::default();
+        selection.preselect(&entries[1]);
+        assert_eq!(selection.selected().map(|id| id.as_str()), Some("w-doc-2"));
+        assert_eq!(layout.focused_window, None);
+
+        // Target window closes before confirmation, then a stale receipt arrives.
+        layout.windows.retain(|w| w.id.as_str() != "w-doc-2");
+        let lost = selection.refresh(&layout);
+        assert!(matches!(lost, TargetOutcome::TargetLost(_)));
+        assert!(selection.selected().is_none());
+
+        // A stale-generation entry for the surviving same-title window is read-only.
+        let mut stale_first = entries[0].clone();
+        stale_first.generation = 3;
+        let mut stale_view = layout.windows[0].clone();
+        stale_view.generation = 3;
+        assert!(!evaluate_window(&stale_view, &layout).is_executable());
+
+        // Re-selecting the first window and confirming with contemporary focus succeeds.
+        let fresh_entries = selectable_windows(&layout);
+        assert_eq!(fresh_entries.len(), 1);
+        selection.preselect(&fresh_entries[0]);
+        let target = selection
+            .attempt_confirm(&fresh_entries[0])
+            .expect("confirm first");
+        assert_eq!(target.0.as_str(), "w-doc-1");
+        assert_eq!(selection.refresh(&layout), TargetOutcome::Waiting);
+        layout.focused_window = Some(WindowId::from("w-doc-1"));
+        assert_eq!(selection.refresh(&layout), TargetOutcome::Confirmed);
+    }
+
+    #[test]
     fn workspace_switch_confirms_only_after_active_changes() {
         let mut layout = layout(WorkspaceScope::Global);
         let entries = workspace_entries(&layout);

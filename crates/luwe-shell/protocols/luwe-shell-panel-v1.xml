@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="luwe_shell_panel_v1">
+  <interface name="luwe_shell_panel_v1" version="1">
+    <request name="attach">
+      <description summary="bind one top-level surface to a prepared panel host"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="binding" type="array"/>
+    </request>
+    <event name="attached">
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </event>
+    <event name="denied">
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="reason" type="string"/>
+    </event>
+  </interface>
+</protocol>

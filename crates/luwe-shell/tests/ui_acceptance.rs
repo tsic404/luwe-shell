@@ -271,7 +271,7 @@ fn self_check_entry_point_reports_every_scenario() {
     );
     assert_eq!(
         String::from_utf8_lossy(&output.stdout).trim(),
-        "self-check: 40 scenarios ok"
+        "self-check: 44 scenarios ok"
     );
 }
 

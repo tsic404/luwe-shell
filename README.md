@@ -47,18 +47,20 @@ the GTK tests skip when no display is available; with it they fail instead. If
 a display is available but `xdotool` is missing, the real-keyboard check fails
 with an explicit error instead of skipping.
 
-The 26H2 visual comparison screenshots have a dedicated entry point:
+The Shell 2.0 visual capture has a dedicated entry point:
 
 ```sh
-scripts/capture-visual-26h2.sh
-scripts/capture-visual-26h2.sh --full --head-sha "$(git rev-parse HEAD)" <output-dir>
+scripts/capture-visual-shell2.sh
+scripts/capture-visual-shell2.sh --full --head-sha "$(git rev-parse HEAD)" <output-dir>
 ```
 
-It renders the core comparison set into `docs/visual-26h2/shots` by default
+It renders the core comparison set into `docs/visual-shell2/shots` by default
 (or the extended surface/viewport/theme matrix with `--full`) and writes the
 scenario, viewport, theme and full head SHA into every caption bar. The
-per-surface design-to-implementation record lives in
-[`docs/visual-26h2/README.md`](docs/visual-26h2/README.md).
+strict gate binds the captured checkout, the binary build stamp and the CI
+event provenance to separate sources, and refuses a dirty or mismatched
+binary; the run manifest records checkout head, build SHA, source digests
+and event payload for verification.
 
 ## Run and render scenarios
 
@@ -80,7 +82,7 @@ tree to `<dir>/<scenario>.png` and includes the scenario, viewport, theme and
 full head SHA in the caption bar. `--script` accepts comma-separated steps:
 `open-launcher`, `open-notifications`, `open-quick`, `open-workspaces`,
 `open-calendar`, `open-panel-settings`, `open-desktop-menu`, `open-session-menu`,
-`open-task-overflow`, `dnd-on`, `dnd-off`, `esc`, `search:<text>`,
+`open-task-overflow`, `scroll-quick-bottom`, `dnd-on`, `dnd-off`, `esc`, `search:<text>`,
 `calc:<expr>`, `focus:<name>` and `click:<name>`.
 
 ## Design intent
@@ -109,7 +111,7 @@ full head SHA in the caption bar. `--script` accepts comma-separated steps:
 ## Design anchor and dependencies
 
 The frozen design for this implementation is
-`tsic/lume-design@ada429da8a06a365fb6637b11dbe649d56a5c035`, under `luwe-shell/`:
+`tsic/lume-design@2160827367d1a202d8d98b071fb10a4736fbeda6`, under `luwe-shell/`:
 
 - `01-scope.md` — position, goals, in-scope and out-of-scope work, forbidden
   behavior.
@@ -141,10 +143,11 @@ The shell implements the desktop, panel/taskbar, launcher, workspaces and
 window switching, notification center/banners, quick settings, shared-status
 details and session/desktop menus. Each surface has loading, empty, error,
 partial-failure and recovery snapshots, focus/keyboard navigation and
-accessibility properties. The 19-shot core comparison matrix follows the
-frozen 26H2 visual design (`tsic/lume-design@ada429da8a06a365fb6637b11dbe649d56a5c035`)
-for the tested viewports, themes and font conditions recorded in
-[`docs/visual-26h2/README.md`](docs/visual-26h2/README.md).
+accessibility properties. The core comparison matrix follows the frozen
+Shell 2.0 default assembly (`tsic/lume-design@2160827367d1a202d8d98b071fb10a4736fbeda6`,
+`luwe-shell/design/modules.md` §4.1 C-210..C-217 and
+`luwe-shell/usage/prototype.md`) for the tested viewports, themes and font
+conditions.
 
 Panel thicknesses follow C-64: thin 44, standard 48 (from C-84) and wide 64
 logical pixels, including the border; the panel-settings preview scales the
