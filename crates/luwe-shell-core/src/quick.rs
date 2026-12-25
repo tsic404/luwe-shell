@@ -312,6 +312,7 @@ pub fn audio_switch_reason(route: &AudioRouteView, device: &AudioDeviceId) -> Op
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BrightnessPending {
+    pub output: OutputId,
     pub target: u8,
     pub request_id: u64,
     pub expected_revision: u64,
@@ -371,6 +372,7 @@ impl BrightnessState {
             return Err("亮度未改变".into());
         }
         let pending = BrightnessPending {
+            output: view.output_id.clone(),
             target,
             request_id,
             expected_revision: view.revision,
@@ -382,6 +384,13 @@ impl BrightnessState {
     }
 
     pub fn apply_readback(&mut self, view: &BrightnessView) {
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|pending| pending.output != view.output_id)
+        {
+            return;
+        }
         if !view.read_authorized {
             if self.pending.is_some() {
                 self.error = Some("读取权限已撤销，结果不明".into());

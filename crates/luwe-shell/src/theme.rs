@@ -295,6 +295,127 @@ window {{
   border-radius: {radius_control};
   padding: 9px 12px;
 }}
+.quick-overlay {{
+  background-color: {window_bg};
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+}}
+.quick-card {{
+  background-color: {elevated};
+  color: {text};
+  border: {dialog_border};
+  border-radius: {radius_card};
+  padding: 8px 10px;
+  box-shadow: none;
+}}
+.quick-card-placeholder {{
+  border-color: {warning_text};
+}}
+.quick-card-title {{
+  font-size: 13px;
+  color: {secondary};
+}}
+.quick-card-primary {{
+  font-size: 16px;
+  font-weight: 600;
+  color: {text};
+}}
+.quick-card-status {{
+  font-size: 12px;
+  color: {secondary};
+}}
+.quick-card-secondary {{
+  font-size: 12px;
+  color: {secondary};
+}}
+.quick-card-reason {{
+  font-size: 12px;
+  color: {warning_text};
+}}
+.quick-card-action {{
+  background-color: transparent;
+  color: {accent};
+  border: 1px solid {border};
+  border-radius: 4px;
+  padding: 0 5px;
+  min-height: 16px;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 500;
+}}
+.quick-card-action:hover {{
+  background-color: {active_bg};
+}}
+.quick-card-action:focus {{
+  box-shadow: inset 0 0 0 {focus_width} {focus};
+  border-color: {focus};
+}}
+.quick-card-action:disabled {{
+  color: {secondary};
+  opacity: 0.7;
+}}
+.quick-trigger-placeholder {{
+  border: 1px solid {warning_text};
+}}
+.quick-volume {{
+  min-height: 4px;
+  padding: 0;
+  margin: 0;
+}}
+.quick-volume trough {{
+  min-height: 4px;
+  padding: 0;
+  border: none;
+  background-color: {border};
+  border-radius: 2px;
+}}
+.quick-volume block {{
+  min-height: 4px;
+  border: none;
+  background-color: {border};
+  border-radius: 2px;
+}}
+.quick-volume block.filled {{
+  background-color: {accent};
+}}
+.quick-all-missing {{
+  background-color: {window_bg};
+  border: {dialog_border};
+  border-radius: {radius_card};
+  padding: 12px;
+}}
+.editor-rail {{
+  background-color: {surface};
+  border: {dialog_border};
+  border-radius: {radius_card};
+  padding: 8px;
+}}
+.playground-canvas {{
+  background-color: {window_bg};
+  border: {dialog_border};
+  border-radius: {radius_control};
+  padding: 8px;
+}}
+.playground-output {{
+  background-color: {surface};
+  border: {dialog_border};
+  border-radius: {radius_control};
+  padding: 6px;
+}}
+.playground-sim-window {{
+  background-color: {elevated};
+  border: 1px solid {accent};
+  border-radius: 4px;
+  padding: 4px 6px;
+}}
+.playground-sim-taskbar {{
+  background-color: {panel_bg};
+  border: 1px solid {border};
+  border-radius: 4px;
+  padding: 2px 6px;
+}}
 .overlay-title {{
   font-size: 20px;
   font-weight: 600;

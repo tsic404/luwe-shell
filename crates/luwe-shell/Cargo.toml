@@ -13,6 +13,12 @@ path = "src/main.rs"
 [dependencies]
 chrono.workspace = true
 gtk4 = { version = "0.10", features = ["v4_20"] }
+libc.workspace = true
 luwe-sdk-controls.workspace = true
 luwe-sdk-locale.workspace = true
 luwe-shell-core = { path = "../luwe-shell-core" }
+serde.workspace = true
+serde_json.workspace = true
+wayland-backend.workspace = true
+wayland-client.workspace = true
+wayland-scanner.workspace = true
